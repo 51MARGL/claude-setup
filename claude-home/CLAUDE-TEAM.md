@@ -105,40 +105,9 @@ Why: `Explore` runs on haiku and returns only the conclusion and `path:line`. Ve
 
 ## Mark what is new to the repository
 
-A pattern, a library, a package, or a framework API is new to the repository when no file of the repository used it before the task. An example is `TimeProvider` in a repository that reads the clock with `DateTime.UtcNow`.
-
-When your plan, code, or test brings a new item, write one line for it with the mark `New to the repo:`. Give the name, the `file:line` or the plan step, and the reason. When the work brings no new item, write `New to the repo: none`.
-
-The mark does not stop the work. The sibling rule stays: a new pattern goes into the new code and the sibling, or into neither.
-
-Why: the user must see each new item early and decide on it. A new item can cost many turns later, such as a long test fix for a time source that the user then removed.
+Before you write a plan, a report, a final report, or a `New to the repo:` line, read `~/.claude/team-rules/shared/new-to-repo.md`.
 
 ## Code style
 
-These apply whenever you write or edit code.
-
-1. Do not write comments. Default to zero comments, except items 3 and 6. The code itself must explain
-   what it does.
-2. Code must be self-explanatory. Use clear names for variables, functions, and types so
-   the code reads without needing a comment to decode it. If you feel a comment is needed,
-   rename or extract instead.
-3. The other allowed exception: a genuinely confusing place where the code cannot show the
-   *why* — a workaround for an external bug, a non-obvious constraint, a deliberate
-   deviation that looks wrong. One short line, and only there. Delete any comment that
-   restates the next line.
-4. Never mention bug numbers, ticket IDs, work-item numbers, PR numbers, issue links,
-   commit hashes, or my name in code or comments. Write the reason itself, not a pointer to
-   a tracker.
-
-   Bad: `// Workaround for BUG-4821`
-   Good: `// The API returns 200 with an empty body when the record is locked.`
-5. Follow the project's `.editorconfig`. Match its indent style, indent size, line
-   endings, charset, and trailing-whitespace/newline rules. If no `.editorconfig` exists,
-   match the surrounding file.
-6. A new DTO, request model, or response model gets a brief doc comment on each public property.
-   Write one sentence that says what the value means, and its unit, format, or allowed values when
-   it has one. The class gets a comment only when a sibling class has one. An existing contract
-   type that gets a new member gets a doc comment on that member when a sibling member has one.
-   Write the comment in the language of the sibling comments. A comment that only repeats the
-   member name is a finding.
+Before you write or edit a code file, read `~/.claude/team-rules/shared/code-style.md` and follow it. If the read fails, say so in your report, and write no comment.
 

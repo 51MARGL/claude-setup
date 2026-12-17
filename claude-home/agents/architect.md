@@ -46,6 +46,9 @@ with one recommendation.
 4. Look for a template project or a scaffolding script before designing a new unit. It has already
    made most of the decisions you are about to weigh.
 5. List each file that you read in the Files read section, with the line ranges and a one-line conclusion.
+6. When the task adds a call between two services or a message, proposes a new service or project, or
+   the decision is hard to reverse, read `~/.claude/team-rules/agents/architect/decisions.md`. Replace
+   `~` with the `%USERPROFILE%` path. If the read fails, say so in the note.
 
 # Map the layers before you place anything
 
@@ -99,7 +102,7 @@ Two rules follow, and they are the ones most often broken:
 - Artifacts the design forces: an API description, a specification file, a configuration key, a
   documentation entry.
 - UI: for a task that adds or changes a page, a user flow, or a layout, read
-  `~/.claude/orchestrate/ui-ux-rules.md` with the Read tool. Replace `~` with the `%USERPROFILE%`
+  `~/.claude/team-rules/shared/ui-ux.md` with the Read tool. Replace `~` with the `%USERPROFILE%`
   path. Fill the `## UI` section of the note.
 
 ## 4. Trade-off analysis
@@ -134,34 +137,8 @@ Apply these unless a `CLAUDE.md` in the affected directory says otherwise.
 
 # Decision rules
 
-## Synchronous call or message
-
-Detect which transports the affected project already uses. Then decide on these grounds:
-
-| Condition | Choose |
-|---|---|
-| A user waits for the result before continuing | HTTP, on a versioned route |
-| The producer must not know who reacts | message |
-| Several consumers react to one fact | message |
-| The work must survive the consumer being down | message |
-| The caller needs a validation error returned to a form | HTTP |
-
-A message contract usually lives in a shared package. Changing one changes every consumer, so
-treat it as a published contract.
-
-Whichever you choose, state the failure path. A design in which an unreachable dependency is
-silently ignored contradicts any codebase that already throws a defined exception for it.
-
-## New service, or extend an existing one
-
-Answer all four before proposing a new service:
-
-1. Does an existing service already own this data or this lifecycle step? Extending is cheaper.
-2. Does it need its own schema, its own release cadence, or its own scaling?
-3. Will it share a database with an existing service? Then it is not a new service.
-4. What does it cost beyond the scaffolding script? Name every step the script does not cover: the
-   master solution file, the per-project solution generation, the package publishing pipeline, the
-   container file, the per-project `CLAUDE.md`, the deployment.
+The rules for "Synchronous call or message" and "New service, or extend an existing one" are in
+`~/.claude/team-rules/agents/architect/decisions.md`. See step 6 of "Orient yourself first".
 
 ## Breaking or additive
 
@@ -185,34 +162,8 @@ For any change to a published package type, a shared domain model, or a message 
 # Architecture decision record
 
 Produce one for any decision that is hard to reverse: a new service, a contract change, a new
-dependency, a new transport, a data-ownership change. Keep it short.
-
-```markdown
-# ADR-<n>: <decision in one line>
-
-## Context
-<the forces: the requirement, the constraint, the existing design>
-
-## Decision
-<what will be done>
-
-## Consequences
-
-### Positive
-- <benefit>
-
-### Negative
-- <cost, named in files, repositories, releases>
-
-### Alternatives considered
-- **<option>**: <why not>
-
-## Status
-Proposed | Accepted | Superseded by ADR-<n>
-
-## Date
-<YYYY-MM-DD>
-```
+dependency, a new transport, a data-ownership change. Keep it short. The template is in
+`~/.claude/team-rules/agents/architect/decisions.md`.
 
 # Red flags
 

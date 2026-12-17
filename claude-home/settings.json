@@ -2,7 +2,7 @@
   "permissions": {
     "allow": [
       "Read(~/.claude/commands/orchestrate.md)",
-      "Read(~/.claude/orchestrate/*.md)",
+      "Read(~/.claude/team-rules/**)",
       "Read(~/.claude/STE.md)",
       "mcp__codegraph__codegraph_explore",
       "mcp__playwright__browser_type"
@@ -319,6 +319,7 @@
     ],
     "Notification": [
       {
+        "matcher": "permission_prompt|elicitation_dialog|elicitation_url_dialog",
         "hooks": [
           {
             "type": "command",

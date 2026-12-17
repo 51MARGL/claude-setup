@@ -13,8 +13,8 @@ in the middle of a task and it drops context that the next step needs.
 
 ## Inside an agent chain
 
-Use the "Compact gates" section of `~/.claude/commands/orchestrate.md`. It is the only full copy
-of the gates, the block, and the decision rules.
+Use the "Compact gates" section of `~/.claude/commands/orchestrate.md` for the gates and the block.
+Read "How to decide" in `~/.claude/team-rules/orchestrator/compact-gates.md` for the decision rules.
 
 ## Outside an agent chain
 

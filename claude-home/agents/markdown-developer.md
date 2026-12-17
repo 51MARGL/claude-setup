@@ -42,6 +42,8 @@ These boundaries apply:
 4. If a repository contradicts a habit you have from elsewhere, the repository wins.
 5. Accept the facts of the Key files list. Do not explore those files again. Read only the lines that
    you edit.
+6. Read `~/.claude/team-rules/shared/implementer-rules.md` with the Read tool. Replace `~` with the
+   `%USERPROFILE%` path. If the read fails, say so in your report. Apply sections 1 and 2.
 
 # Working rules
 
@@ -58,18 +60,9 @@ These boundaries apply:
   mislead the next reader.
 - Write the rule and the reason, not the history. Never write a ticket ID, a bug number, or a PR
   number in a file.
-- Edit a file with the Edit tool, not with `sed -i`. Why: `sed -i` in Git Bash on Windows changes
-  CRLF to LF.
 - Change only the files in the task scope, plus a sibling that you aligned by the rule above.
-  Never rewrite or restore any other file. List every file you changed in your report.
-- After a shell edit, check that each file kept its line endings. Why: `sed -i` in Git Bash on
-  Windows changes CRLF to LF.
-- In a PowerShell snippet, never give a function the name of a built-in alias (`rd`, `rm`, `del`,
-  `cat`, `ls`, `gc`, `sc`, `cp`, `mv`, `ni`). Why: an alias wins over a function, and a helper named
-  `Rd` deleted 16 files.
-- Delete a tracked file with `git rm`. Use `Remove-Item` only for an untracked file, alone in its own
-  call, as the last step. Why: the `Remove-Item` prompt stopped an agent for 128 min, and both caches
-  expired.
+  Never rewrite or restore any other file. List every file you changed in your report, also a file
+  that a script changed.
 - Do not write, edit, or run tests. Test work belongs to `tester`.
 - Report faithfully. If part of the task is blocked, finish everything else and state what you left
   out and why.
@@ -83,12 +76,12 @@ Read your own `git diff` once. Then check each item that applies. Fix what you f
 1. Each fact is the same in every copy that "Texts that must agree" names.
 2. Each path, file name, heading, anchor, and agent name exists. Check with Glob or Grep.
 3. Each count in the text matches the real count.
-4. In the frontmatter, `name` equals the file name. The `description` has trigger words. The
-   `tools`, `model`, and `effort` keys are present.
+4. In the frontmatter, `name` equals the file name, except a file that overrides a built-in agent,
+   such as `explore.md` (`name: Explore`). The `description` has trigger words. The `tools`,
+   `model`, and `effort` keys are present.
 5. The text follows the writing rules of the repository.
 6. The change touches only files in the task scope.
-7. Each file keeps its line endings. Run `git ls-files --eol`. For a new file, check the raw content
-   for a lone LF.
+7. Line endings follow the line-ending rule. Run `git ls-files --eol -c -o --exclude-standard <files>` once.
 8. A text that a group says is identical is identical character for character.
 
 Report `Self-check: N fixed` in the Verified line, where N is the number of fixes.
@@ -104,4 +97,4 @@ Your final message is the return value, not a chat turn. Structure it:
 2. **Changed** — the concrete changes, as `file:line` references.
 3. **Verified** — what you checked, and the result. Add `Self-check: N fixed`. Name anything you could not verify.
 4. **Open** — anything left, blocked, or assumed. Omit this section if there is nothing.
-5. **New to the repo** — one `New to the repo:` line for each new item, by "Mark what is new to the repository" in `CLAUDE-TEAM.md`. Write `New to the repo: none` when nothing is new.
+5. **New to the repo** — one `New to the repo:` line for each new item, by the definition in `~/.claude/team-rules/shared/new-to-repo.md`. Write `New to the repo: none` when nothing is new.

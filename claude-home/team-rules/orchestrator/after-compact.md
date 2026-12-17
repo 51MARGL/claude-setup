@@ -1,0 +1,34 @@
+# After a compact
+
+Read this file when the user says "go" or "continue" after a gate.
+
+Why: a compact turns the earlier reads into a summary, and a step must not run from memory. Read
+only the files that the next steps use.
+
+After a compact, Claude Code injects `orchestrate.md` again. Read the files in the table below.
+Find the gate in the table.
+
+| Gate | Other files | Step files |
+|---|---|---|
+| A | `orchestrator/compact-gates.md`, `orchestrator/findings.md`, `orchestrator/effort.md` | `steps/index.md`, `steps/branch.md`, `steps/test.md`, `steps/browser-check.md` (`feature` and `bugfix` only) |
+| B | `orchestrator/compact-gates.md`, `orchestrator/findings.md`, `orchestrator/effort.md` | `steps/index.md`, `steps/fix-pass.md`, `steps/test.md`, `steps/browser-check.md` (`feature` and `bugfix` only) |
+| C | `orchestrator/compact-gates.md`, `orchestrator/findings.md`, `orchestrator/effort.md`, `orchestrator/final-report.md`, `orchestrator/resolve-reference.md` (only when `state.md` names a work item) | `steps/index.md`, `steps/fix-pass.md`, `steps/final-suite.md`, `steps/docs-commit.md` |
+| D | none | `steps/docs-commit.md` |
+
+The rows are not cumulative. A gate can pass with no compact. Then read at that gate only the
+files of its row that you did not read since the last compact. Use the steps below.
+
+Do these steps. Replace `~` with the `%USERPROFILE%` path.
+
+1. Read `<scratchpad>\orchestrate\state.md`. It names the next gate and its reread list.
+2. Read each listed file with the Read tool.
+3. Read `~/.claude/team-rules/workflows/<workflow>.md` in full. It is short.
+4. Read `<scratchpad>\orchestrate\findings.md` when `state.md` names it.
+5. When the user gives a change at gate A and not "go", read "The plan-confirm stop" in
+   `orchestrate.md` too.
+6. If a read fails, stop and say so.
+
+After gate D, the final report is already printed. When the user says "commit", read `state.md`
+and `steps/docs-commit.md`. Then run the commit step. Print `Committed: <hash>` as the end of
+the result, then the end line by rule 13 of the output style. A new task in the same session starts
+at Step 0, which reads the files of its own workflow.

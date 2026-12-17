@@ -10,7 +10,7 @@ Match top to bottom. The first row that fits wins.
 |---|---|
 | A pull-request URL | pull-request mode |
 | A bare number, and the user says "PR" or "pull request" | pull-request mode |
-| A bare number with no other signal | ask one question: pull request or work item? |
+| A bare number with no other signal | ask with `AskUserQuestion`: work item or pull request |
 | No reference, or the user says "local", "my changes", "my branch", "the diff", or names a path | local mode |
 
 Print the mode and the reason in one line before the first step.
@@ -56,5 +56,5 @@ Review the work in the local repository.
    severe rating of each one.
 
 Local mode reports only. It runs no fix pass unless the user asks for one.
-When the user asks for a fix pass, read `~/.claude/orchestrate/shared-steps.md` first. If the read
-fails, stop and say so.
+When the user asks for a fix pass, read `~/.claude/team-rules/steps/fix-pass.md`
+first. If the read fails, stop and say so.

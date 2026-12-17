@@ -17,6 +17,7 @@ try {
     $additionalContext = Get-Content -LiteralPath $rulesPath -Raw
     try {
         $repoRoot = [string]$payload.cwd
+        if ($repoRoot -match '^(\\\\|//)') { $repoRoot = $null }
         while ($repoRoot -and -not (Test-Path -LiteralPath (Join-Path $repoRoot '.git'))) {
             $repoRoot = Split-Path -Parent $repoRoot
         }

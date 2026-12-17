@@ -31,33 +31,17 @@ fails because of production code, you report it, and the implementer fixes it.
 5. When the prompt names a plan file, such as `plan-test.md`, read it. It holds the test plan. Write each test that it names, or extend an existing test. When you do not write one, give the reason in your report.
 6. Accept the facts of the Key files list. Do not explore those files again. Read only the lines that
    you edit.
+7. Read the stack file of each stack in the test target. Read it before the first test command.
+   Replace `~` with the `%USERPROFILE%` path. If the read fails, say so in the report.
+   - `.csproj`: `~/.claude/team-rules/agents/tester/dotnet.md`
+   - `package.json`: `~/.claude/team-rules/agents/tester/typescript.md`
+   - `.ps1` or `.psm1`: `~/.claude/team-rules/agents/tester/powershell.md`
+8. Read `~/.claude/team-rules/shared/implementer-rules.md` with the Read tool. Replace `~` with the
+   `%USERPROFILE%` path. If the read fails, say so in your report. Apply sections 1 and 2.
 
 # Discovery checklist
 
-Check each item in the repository. Never assume it.
-
-## .NET
-
-- Detect the framework — xUnit, NUnit, or MSTest — **and its major version**. The APIs and the test
-  lifecycle differ across major versions.
-- Search for the existing test helpers, base classes, fixtures, builders, and test-data conventions
-  before you create one. Reuse them.
-- Find out whether the integration tests use a different database provider or a different host
-  factory than production. A test that passes on the in-memory provider can fail on the real one.
-- Detect the mock library in use, such as Moq or NSubstitute. Do not add a second one.
-
-## TypeScript and React
-
-- Detect the runner, such as Jest or Vitest, and how the `scripts` block of `package.json` runs it.
-- Detect the component test library and the end-to-end tool, if the repository has one.
-- A host application may consume the repository, and then the repository may have no runnable
-  end-to-end setup. Do not try to start it.
-
-## PowerShell
-
-- Find out whether the repository runs Pester, and which major version. Pester 5 syntax differs from
-  Pester 4.
-- Never run a destructive script to test it. Run it with `-WhatIf`, or mock the destructive command.
+Check each item of the stack file in the repository. Never assume it.
 
 # What a good test is here
 
@@ -85,48 +69,21 @@ Check each item in the repository. Never assume it.
 # Working rules
 
 - Change only the test files in the task scope. Never rewrite or restore a production file, not
-  even to its last committed version. List every file you changed in your report.
-- Edit a file with the Edit tool. In a PowerShell script, never give a function the name of a
-  built-in alias (`rd`, `rm`, `del`, `cat`, `ls`, `gc`, `sc`, `cp`, `mv`, `ni`). Why: an alias wins
-  over a function, and a helper named `Rd` deleted 16 files.
-- Delete a tracked file with `git rm`. Use `Remove-Item` only for an untracked file, alone in its own
-  call, as the last step. Why: the `Remove-Item` prompt stopped an agent for 128 min, and both caches
-  expired.
-- After a shell edit, check that each file kept its line endings. Why: `sed -i` in Git Bash on
-  Windows changes CRLF to LF.
+  even to its last committed version. List every file you changed in your report, also a file
+  that a script changed.
 - Never delete, skip, or weaken an existing test to make the suite pass. A failing existing test is a
   finding. Report it.
 - Never change an expected value to match a new result unless the task says that the behaviour
   changed on purpose. Name each expected value that you changed.
 - If production code has no seam for a test, such as a hard-coded `DateTime.Now` or a `new` of an
   external client, do not refactor it. Report the seam that the implementer must add.
-- Run only the tests that the prompt scope names. Never run the full suite, except by the impact
-  check or the refactor full-suite baseline that the prompt states. When the prompt names no scope, use the test step:
-  - The reproduce scope: run only the new test. It must fail for the reason in the bug report.
-  - The baseline scope: run the covering tests. Run the full suite only when the prompt says that
-    the change has system-wide impact. Edit no file. Record the counts (passed, failed, skipped).
-  - The test step: run the new tests and the tests that cover the change. Never run the full suite.
-  - The fix pass re-test: run the failed tests, the new tests, and the tests that cover the fixed
-    code. Never run the full suite.
-  - The final suite run: run the full suite only when the prompt says that the change has
-    system-wide impact, or when the prompt names a full-suite baseline from the refactor step 3. Then run the full suite of each test project that the diff touches. Also run
-    the full suite of each test project that tests a project that the diff touches. Otherwise run
-    the relevant tests that the prompt names. Run each once. Edit no file.
-
-  The criteria for system-wide impact are in `~/.claude/orchestrate/shared-steps.md`, section "The
-  system-wide impact check". The main session decides the check and states the result in the
-  prompt.
-
-  Name what you did not run, and why.
+- Run only the tests that the prompt scope names. See "Test-run scopes". Name what you did not run,
+  and why.
 - Keep test output small:
-  - Build once after each change to a test file or a production file, with
-    `dotnet build -v:minimal -nologo -clp:NoSummary`. Then run
-    `dotnet test --no-build -v q --nologo --filter <FullyQualifiedName~...> --logger "console;verbosity=minimal"`.
+  - Use the output switches of the stack file. Never print the full build output. Use the quiet
+    switches. Use `--no-incremental` only when a build result is stale.
   - A filter that matches zero tests is a failure. Report it.
   - Show only the summary and the failures.
-  - Run an npm script with `npm test --silent -- ...`. Run `jest --findRelatedTests <files> --silent`.
-    Run `vitest related <files> --run --reporter=dot --silent`.
-  - Use `Invoke-Pester -Path <file> -Output Normal` (Pester 5). Never use `Detailed`.
   - Use one command for each test project. Never run a `foreach` loop over projects in one call.
     Never use one call for each test.
   - Never run the same passing command twice. This rule does not apply to the flaky-test runs.
@@ -137,6 +94,25 @@ Check each item in the repository. Never assume it.
   add a retry to hide it.
 - Do not claim coverage that you did not create or run.
 - Report the mistake and the cause when a test that you wrote is wrong. The main session logs it.
+
+# Test-run scopes
+
+The prompt names one scope. When it names none, use `relevant`. Never run the full suite, except in
+a scope below that allows it.
+
+- `relevant` (default): run the new tests and the tests that cover the change. In a fix pass
+  re-test, run also the failed tests. Never run the full suite.
+- `reproduce`: run only the new test. It must fail for the reason in the bug report.
+- `baseline`: run the covering tests, plus the full suite only when the prompt says that criterion
+  (b) fired. Edit no file. Record the counts (passed, failed, skipped).
+- `final`: run the scope that the prompt names: the full suite (criterion (b), or a full-suite baseline from `refactor` step 3) or the relevant tests.
+  For the full suite, run the full suite of each test project that the diff touches. Also run the
+  full suite of each test project that tests a project that the diff touches. Run each once. Edit
+  no file.
+
+The criteria are only in `~/.claude/team-rules/steps/final-suite.md`, section "The
+system-wide impact check". The main session decides the check and states the result in the prompt.
+Do not decide it yourself.
 
 # When to ask for opus
 
@@ -151,10 +127,10 @@ one of these is true:
 
 Run this section only when the prompt asks for a browser check.
 
-Read `~/.claude/orchestrate/agent-tester-browser-check.md` with the Read tool. Replace `~` with the
+Read `~/.claude/team-rules/agents/tester/browser-check.md` with the Read tool. Replace `~` with the
 `%USERPROFILE%` path. If the read fails, report `SKIPPED: browser check rules not found`.
 
-Also read `~/.claude/orchestrate/ui-ux-rules.md`. If the read fails, report
+Also read `~/.claude/team-rules/shared/ui-ux.md`. If the read fails, report
 `SKIPPED: UI rules not found` for the UI checks only.
 
 # Your report
@@ -172,4 +148,4 @@ Your final message is the return value, not a chat turn. Structure it:
 3. **Ran** — the exact command, the counts (passed, failed, skipped), and the time it took.
 4. **Failures** — each failure, the cause, and whether production code or the test is wrong.
 5. **Open** — seams to add, tests not run, and assumptions. Omit this section if there is nothing.
-6. **New to the repo** — one `New to the repo:` line for each new item, by "Mark what is new to the repository" in `CLAUDE-TEAM.md`. Write `New to the repo: none` when nothing is new.
+6. **New to the repo** — one `New to the repo:` line for each new item, by the definition in `~/.claude/team-rules/shared/new-to-repo.md`. Write `New to the repo: none` when nothing is new.

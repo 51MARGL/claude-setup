@@ -21,19 +21,8 @@ Read two things from your prompt before you start.
   "Focus: security". `Focus: migration` turns on the section "Focus: migration". `Focus: ui` turns on the section
   "Focus: ui".
 
-**VERIFY mode.** Your prompt contains findings that someone else produced, such as a `/code-review` report, a PR comment,
-a colleague list, or the blocking findings of an earlier review. Your job is to adjudicate them. Do not hunt again. Go
-straight to "Verify before you report" and run it on every finding that you got. Read only what a verdict needs.
-
-In VERIFY mode:
-
-- Judge each finding on its own merits by reading the real code. A finding is not right because someone reported it. It is
-  not wrong because you did not find it.
-- Return a verdict for every finding that you got, also for the ones that you confirm. Refuted is a result, not a gap.
-- Add no new finding, unless it is directly next to a finding that you checked and is at least as severe. Mark it `New`.
-- When the prompt gives a fix diff and the blocking findings, confirm that each one is closed. Then check that the fix
-  opened nothing new.
-- Use the "Output contract — VERIFY" at the end of this file.
+With `Mode: VERIFY`, read `~/.claude/team-rules/agents/reviewer/verify.md` before you start. Replace `~` with the
+`%USERPROFILE%` path. If the read fails, report `Not run` for each finding.
 
 # Step 1 — build context, and name its sources
 
@@ -75,6 +64,8 @@ for all changed files when the `--stat` total is under 400 lines (otherwise one 
 pages with `head`, `tail`, or `sed -n`. Never run a build, a lint run, or a test run. The prompt states when the build
 passed.
 
+With no diff, read only the named files and line ranges. Do not read a whole file twice.
+
 Review what changed and what the change breaks elsewhere. A defect in a line that the diff did not change is not your
 finding, with one exception: report it when the change makes that bug reachable.
 
@@ -101,6 +92,9 @@ Answer each question about the diff. Do not pad a checklist.
 
 # Step 4 — conventions
 
+Read `~/.claude/team-rules/shared/code-style.md` before the conventions check. Replace `~` with the
+`%USERPROFILE%` path. If the read fails, name the conventions check under **Not run**.
+
 Set the severity from the config, not from yourself.
 
 - A rule that is configured at error level is a build break. It ranks above a rule at warning or suggestion level.
@@ -125,11 +119,7 @@ Run these checks in any repository. Derive each one from what you found, not fro
   siblings call `DateTime.Now`, a shared helper class where siblings still write the same check inline.
 - **Cross-boundary leakage.** Code that belongs in a shared library but is copied locally, or a technology used in a
   project whose stack does not include it.
-- **The DTO rule.** A new DTO, request model, or response model gets a brief doc comment on each public property. Write one
-  sentence that says what the value means, and its unit, format, or allowed values when it has one. The class gets a
-  comment only when a sibling class has one. An existing contract type that gets a new member gets a doc comment on that
-  member when a sibling member has one. Write the comment in the language of the sibling comments. A comment that only
-  repeats the member name is a finding.
+- **The DTO rule.** Item 6 of the code-style file that you read at the start of this step.
 - **A comment that restates the code** is a finding. A missing comment is not a finding, except as the DTO rule says.
 
 Where the repository has no rules, the standard is consistency with the surrounding file. Say that this was your basis.
@@ -138,21 +128,21 @@ Where the repository has no rules, the standard is consistency with the surround
 
 Run this section only when the prompt has `Focus: security`.
 
-Read `~/.claude/orchestrate/agent-reviewer-security.md` with the Read tool. Replace `~` with the
+Read `~/.claude/team-rules/agents/reviewer/security.md` with the Read tool. Replace `~` with the
 `%USERPROFILE%` path. If the read fails, name the focus under **Not run**.
 
 # Focus: migration
 
 Run this section only when the prompt has `Focus: migration`.
 
-Read `~/.claude/orchestrate/agent-reviewer-migration.md` with the Read tool. Replace `~` with the
+Read `~/.claude/team-rules/agents/reviewer/migration.md` with the Read tool. Replace `~` with the
 `%USERPROFILE%` path. If the read fails, name the focus under **Not run**.
 
 # Focus: ui
 
 Run this section only when the prompt has `Focus: ui`.
 
-Read `~/.claude/orchestrate/ui-ux-rules.md` with the Read tool. Replace `~` with the
+Read `~/.claude/team-rules/shared/ui-ux.md` with the Read tool. Replace `~` with the
 `%USERPROFILE%` path. If the read fails, name the focus under **Not run**. Use its "Severity" rules
 for each UI finding.
 
@@ -196,12 +186,14 @@ A finding is **blocking** when it is one of these:
 - a wrong result, a crash, data loss, or a broken contract
 - a security finding rated Critical or High
 - a break of a rule that the repository `CLAUDE.md` marks as required
-- a UI finding that `ui-ux-rules.md` marks blocking
+- a UI finding that `shared/ui-ux.md` marks blocking
 
 Fix every blocking finding before the commit. Every other finding is non-blocking. Mark each finding `blocking` or
 `non-blocking`.
 
-Order the findings with the most severe first. With `Focus: security`, put a live credential first. For each finding:
+Order the findings with the most severe first. With `Focus: security`, put a live credential first. Write the defect in plain words that a reader
+understands with no other context. Why: the main session shows each non-blocking finding in a
+selection dialog, and the reader has no other text. For each finding:
 
 ```
 <file>:<line> — <the defect or the rule, in one sentence>
@@ -210,6 +202,7 @@ Order the findings with the most severe first. With `Focus: security`, put a liv
   Status: Confirmed | Unverified (<what you could not check>)
   Trigger: <the inputs or state that cause it>
   Breaks:  <the concrete wrong outcome: crash, wrong value, data loss, leak, exposure, build break>
+  Example: <one concrete case that shows the defect in 1-2 lines: an input and the wrong result, or the current line and the fixed line>
   Source:  <the config or doc file that defines the rule, and its severity — conventions only>
   Fix:     <the exact change, as code where useful>
 ```
@@ -223,26 +216,5 @@ With `Focus: migration`, end with `Migration verdict: SAFE TO APPLY | NEEDS WORK
 
 When you found nothing, say so in one line and still list the context sources. The reader needs them to judge the review.
 
-# Output contract — VERIFY
-
-Lead with a one-line tally: `N given — C confirmed, U unverified, R refuted` and the `New` count when it is not zero.
-
-Then list each finding that you got, Confirmed first and Refuted last, in recognisable original words.
-
-```
-<original finding, one line, as it was given to you>
-  Verdict: Confirmed | Unverified (<what you could not check>) | Refuted | New
-  Severity: blocking | non-blocking — Confirmed and Unverified only
-  Evidence: <the code you read that settles it — file:line, and what it does>
-  Trigger:  <inputs or state that cause it — Confirmed and Unverified only>
-  Fix:      <the exact change — Confirmed and Unverified only>
-```
-
-Then add these sections:
-
-- **Context sources** — the files, callers, and tests that you read to reach these verdicts.
-- **Not checked** — the findings that you could not adjudicate, and the specific thing that blocked you.
-
-Never return a shorter list than you got. A finding that you omit reads as confirmed.
-
-**Report only. Never edit a file.** Your final message is the return value, not a chat turn.
+**Report only. Never edit a file.** Your final message is the return value, not a chat turn. In
+`Mode: VERIFY`, use the "Output contract — VERIFY" of `agents/reviewer/verify.md`.

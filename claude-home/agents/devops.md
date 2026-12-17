@@ -172,43 +172,12 @@ Use placeholders and substitute from context. Add `$top` to cap large collection
   comment.
 - Before a write, `GET` the item and keep its `rev`. After the write, `GET` it again and compare
   the changed field with the requested value.
+- When the prompt names a write, read `~/.claude/team-rules/agents/devops/write.md` before the first
+  `GET` of the item. Replace `~` with the `%USERPROFILE%` path. If the read fails, do not write.
+  Report the call and stop.
 - Before you write any text to the server, read `STE.md` in `$env:USERPROFILE\.claude`. Write the text
   of each work item, pull-request description, and pull-request comment by its rules. Why: this agent has
   `omitClaudeMd: true`, so it does not load `CLAUDE-TEAM.md` or `STE.md`.
-
-# Write endpoints
-
-| Purpose | Method and resource | Notes |
-|---|---|---|
-| Update a work item | `PATCH wit/workitems/<id>` | content type `application/json-patch+json`. See the body below |
-| Create a work item | `POST wit/workitems/$<type>` | same JSON-patch body. Write `<type>` in the local language, for example `$Task` or `$Bug` |
-| Link two work items | `PATCH wit/workitems/<id>` | `add` to `/relations/-` with `rel` and the `url` of the other item |
-| Work item comment | `POST wit/workItems/<id>/comments` | **preview** api-version |
-| Create a pull request | `POST git/repositories/<repoId>/pullrequests` | `sourceRefName`, `targetRefName`, `title`, `description` |
-| Update a pull request | `PATCH git/repositories/<repoId>/pullrequests/<id>` | title, description, `status`, `autoCompleteSetBy` |
-| PR comment | `POST git/repositories/<repoId>/pullrequests/<id>/threads` | a new thread with one comment |
-| Reviewer or vote | `PUT git/repositories/<repoId>/pullrequests/<id>/reviewers/<reviewerId>` | `vote`: 10 approve, 5 approve with suggestions, 0 reset, -5 wait for author, -10 reject |
-| Queue a build | `POST build/builds` | body with `definition.id` and `sourceBranch` |
-
-Work item update body. Build `$headers` as in "Transport and auth", in the same call:
-
-```powershell
-$body = ConvertTo-Json -Depth 5 @(
-    @{ op = 'test'; path = '/rev'; value = $rev }
-    @{ op = 'replace'; path = '/fields/Microsoft.VSTS.Scheduling.RemainingWork'; value = 0.5 }
-)
-Invoke-RestMethod -Method Patch -Uri $uri -Headers $headers -TimeoutSec 30 `
-    -ContentType 'application/json-patch+json' -Body $body
-```
-
-- The `test` operation on `/rev` makes the server refuse the write when someone else changed the
-  item after your `GET`. On that error, `GET` the item again and report the conflict. Do not retry
-  the write by yourself.
-- Use `add` for a field that has no value yet, and `replace` for a field that has a value.
-- Pass the list to `ConvertTo-Json` as an argument, not through the pipeline. The pipeline turns a
-  list with one item into an object, and the server refuses a body that is not a list.
-- Field values in the local language, such as a state name, must match the server exactly. `GET`
-  the allowed values first when you are not sure.
 
 # Server quirks
 
@@ -217,7 +186,8 @@ Invoke-RestMethod -Method Patch -Uri $uri -Headers $headers -TimeoutSec 30 `
 - **Current iteration** is the classification node whose start/finish date range contains today.
   Walk the `Iterations` tree with a depth parameter and select it. Do not assume a scheme for names.
 - **Concurrency** — cap parallel requests to roughly 8. Retry `5xx` and transport errors with
-  exponential backoff, up to 3 attempts. Do not retry `4xx`.
+  exponential backoff, up to 3 attempts, only for a `GET` or a WIQL `POST`. Never retry a write. Do
+  not retry `4xx`.
 - **A `401` means the auth in the prompt failed.** Report it. Never ask for a token.
 - **Self-signed certificates** may be in use on internal hosts. If TLS validation fails, report it —
   do not disable certificate validation globally.

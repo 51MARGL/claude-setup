@@ -920,9 +920,6 @@ try {
     $agentType = [string]$payload.agent_type
     if ($agentType -in $exemptAgentTypes) { exit 0 }
 
-    if (-not (Get-Command codegraph.cmd -CommandType Application -ErrorAction SilentlyContinue)) { exit 0 }
-    if (-not (Test-SearchReachesIndex -SearchPaths $searchPaths -WorkingDirectory $workingDirectory)) { exit 0 }
-
     if ($contentPattern -and (Test-ConfigKeyPattern -Pattern $contentPattern)) { exit 0 }
     $symbolNames = if ($contentPattern) { @(Get-SymbolNames -Pattern $contentPattern) } else { @() }
     $blockedSymbolNames = $symbolNames
@@ -938,6 +935,9 @@ try {
     $isSymbolDeny = $blockedSymbolNames.Count -gt 0
     $previousDenies = Get-DenyCount -DenyCountPath $activeDenyCountPath
     if ($previousDenies -ge $deniesBeforeOpen) { exit 0 }
+
+    if (-not (Get-Command codegraph.cmd -CommandType Application -ErrorAction SilentlyContinue)) { exit 0 }
+    if (-not (Test-SearchReachesIndex -SearchPaths $searchPaths -WorkingDirectory $workingDirectory)) { exit 0 }
 
     New-Item -ItemType Directory -Path $gateDirectory -Force | Out-Null
     $staleLimit = (Get-Date).AddDays(-$staleGateDays)
@@ -981,7 +981,7 @@ try {
     [Console]::OutputEncoding = [System.Text.UTF8Encoding]::new($false)
     Write-Output ($hookOutput | ConvertTo-Json -Depth 5 -Compress -EscapeHandling EscapeNonAscii)
 } catch {
-    Write-GuardLog 'ERROR' "$($_.Exception.Message) $($_.ScriptStackTrace)"
+    Write-GuardLog 'ERROR' "$($_.Exception.GetType().FullName) at line $($_.InvocationInfo.ScriptLineNumber)"
     exit 0
 }
 exit 0

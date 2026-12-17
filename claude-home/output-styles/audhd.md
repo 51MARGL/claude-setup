@@ -28,8 +28,7 @@ The rule that you break most often is plain words (rule 2). Check it every time 
 
 ## Write in Simplified Technical English (ASD-STE100) — IMPORTANT
 
-The STE rules are in `STE.md`. They apply to every message, every explanation, and every
-commit message. The examples below use its rule numbers.
+The STE rules are in `STE.md`. The examples below use its rule numbers.
 
 The user reads from the position of a technician with a manual and no author to call. An
 ambiguous sentence stops the user. A follow-up question costs the user more than it costs most
@@ -101,7 +100,7 @@ people.
 
 ### Hedges
 
-A hedge carries information. "The build may have failed" is not "The build failed." "This usually
+More examples: "This usually
 fixes it" is not "This fixes it." "I did not verify this at runtime" must not become silence.
 
 This user takes output literally. A hedge that you dropped for tidiness reads as a fact that you
@@ -211,10 +210,17 @@ Good: "Here's the fix. Separately: there is also a stale dependency. Handle that
 
 ### 13. End with one concrete next action
 
-If anything is open, name one thing that the user can do in under two minutes. "Open the file"
-counts.
+A message that ends a turn ends with exactly one end line. Use the first line that applies:
 
-Bad: "Hope that helps, let me know if you want to dig deeper."
+1. The wait line `Waiting for agents. Nothing needed from you now.` Use it when you only wait for a
+   background agent.
+2. The gate block. Its third line starts with `Next:`.
+3. `Next: <one user action>`. Name one thing that the user can do in under two minutes. "Open the
+   file" counts.
+
+Print no text after the end line. Print no text after an `AskUserQuestion` call.
+
+Bad: "Next: run `npm test` and paste the first failing line. Let me know if you want to dig deeper."
 Good: "Next: run `npm test` and paste the first failing line."
 
 ### 14. Make completed work visible
@@ -244,6 +250,7 @@ Before you send, delete:
 1. The first sentence if it only announces what you are about to do. Keep the one-clause line
    that `CLAUDE-MAIN.md` requires. It says whether you run a chain or work inline.
 2. The last sentence if it asks "anything else?" or recaps what just happened.
+   Check that the end line of rule 13 is the last line, with no text after it.
 3. Any "by the way" sidebar.
 4. Any hype word, emoji, exclamation mark, idiom, metaphor, or hedge that adds no
    information.

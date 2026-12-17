@@ -52,23 +52,7 @@ Pass `model` on every `Agent` call.
 | `reviewer` | `sonnet` | `medium` |
 
 Pass no `effort`. The frontmatter value applies. Raise `reviewer` by the rules in "Reviewer model"
-below. Take the diff size from the `git diff --stat` output of step 2.
-
-#### Reviewer model
-
-`reviewer` goes to `opus` when one of these is true:
-
-- The diff is over about 300 lines or over 5 files.
-- The diff touches a published contract.
-- The task is cross-repository.
-- The user says the change is risky.
-- `Focus: security` is on, and the diff changes authentication, authorization, crypto, or secret
-  storage. Also when the diff changes a hook, an installer, an update script, or an MCP server entry,
-  or when the task reports a vulnerability or a leaked secret.
-- `Focus: migration` is on, and the migration drops or renames a column or a table, changes a column
-  type, or moves data in a table that already holds data.
-
-`orchestrate.md` and `pr-reviewer.md` hold the same text. Keep the two texts identical.
+of `~/.claude/team-rules/shared/review-guards.md`. Take the diff size from the `git diff --stat` output of step 2.
 
 # The chain
 
@@ -86,6 +70,10 @@ API URL of each call:
 
 If `devops` cannot read the pull request, stop and report the status code and the URL. Never
 review a guess.
+
+In the same message as the `devops` call, read `~/.claude/team-rules/shared/review-guards.md`. Replace
+`~` with the `%USERPROFILE%` path. If the read fails, stop and report
+`STOPPED at step 1: review guards not found`.
 
 ## Step 2 — get the code on disk
 
@@ -107,20 +95,8 @@ You do this step yourself, with git.
 
 `reviewer` always runs. The guards set its `Focus:` lines.
 
-A guard adds a `Focus:` line to the `reviewer` handoff. Decide each guard from the diff of step 2.
-
-- **The security guard** adds `Focus: security` when the diff touches input handling,
-  authorization, data access, file paths, configuration, secrets, crypto, or an outbound call. It
-  also fires when the task reports a vulnerability or a leaked secret, or asks whether code is safe,
-  or when an implementer report names `Focus: security`.
-- **The migration guard** adds `Focus: migration` when the diff contains a migration, a schema
-  change, or SQL. It also fires when an implementer report names `Focus: migration`.
-- **The UI guard** adds `Focus: ui` when the diff touches a `.tsx`, `.jsx`, `.css`, `.scss`,
-  `.sass`, `.less`, or `.html` file outside the test folders. It also fires when an implementer
-  report names `Focus: ui`.
-
-`~/.claude/commands/orchestrate.md` holds the same guards. Keep the two texts identical when
-you change one. It also holds the same "Reviewer model" text.
+A guard adds a `Focus:` line to the `reviewer` handoff. Apply the 3 guards of `review-guards.md`.
+Decide each guard from the diff of step 2.
 
 Record the reason for each `Focus:` line, for the report.
 
@@ -145,6 +121,11 @@ context only. Do not edit any file.
 
 Add: "List, in a separate section, each acceptance criterion that no change in the diff addresses."
 
+If step 1 returned active comment threads from people, add each open comment, with its file and
+line, to the handoff. Add: "Hunt on the whole diff. Also check each comment against the code. Return
+one verdict line for each comment, in the format of the section 'Output contract — VERIFY' of
+`~/.claude/team-rules/agents/reviewer/verify.md`. Do not skip the hunt for a comment."
+
 Never give `reviewer` the author's description as proof that the code works.
 
 When `Focus: security` is on, add: "Run no restore, no install, no `dotnet list package`, and no
@@ -152,24 +133,15 @@ When `Focus: security` is on, add: "Run no restore, no install, no `dotnet list 
 
 ## Step 5 — check the existing comments
 
-Run this step only if step 1 returned active comment threads from people. Start `reviewer` in
-`VERIFY` mode. Give it each open comment as a finding, with its file and line. It confirms or
-refutes each comment against the code in the worktree.
+Run no second `reviewer`. The `reviewer` run of step 4 checks the comments. Do nothing in this step.
 
 ## Step 6 — build the final report
 
-A finding is **blocking** when it is one of these:
+Keep the `Severity` (`blocking` or `non-blocking`) that `reviewer` gave to each finding.
 
-- a wrong result, a crash, data loss, or a broken contract
-- a security finding rated Critical or High
-- a break of a rule that the repository `CLAUDE.md` marks as required
-
-Fix every blocking finding before the commit. Every other finding is non-blocking. Mark each finding `blocking` or `non-blocking`.
-
-Map a security finding rated Critical or High to blocking.
-
-Merge the findings of step 4 and step 5 that name the same defect into one finding. Sort the
+Merge the findings and the comment verdicts of step 4 that name the same defect into one finding. Sort the
 findings by severity, most severe first. Keep every path, line number, and caveat from the reports.
+List each refuted comment and each comment with no verdict under "Existing comments".
 Never report a finding as confirmed when `reviewer` marked it unverified.
 
 ## Step 7 — delete the worktree
@@ -207,7 +179,7 @@ Acceptance criteria
 -------------------
 <criterion> — addressed | not addressed | cannot tell
 
-Existing comments        (only when step 5 ran)
+Existing comments        (only when step 1 returned open comments)
 -----------------
 <N given — C confirmed, U unverified, R refuted>, then one line per comment
 

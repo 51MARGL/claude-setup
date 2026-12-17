@@ -26,6 +26,14 @@ follow the repository's conventions exactly, not that you know a popular way to 
    repos. If a convention is ambiguous, say which reading you chose.
 5. Accept the facts of the Key files list. Do not explore those files again. Read only the lines that
    you edit.
+6. When the task adds or changes an endpoint, a validation, an auth check, a message, an HTTP client,
+   SOAP, gRPC, or a new project, read `~/.claude/team-rules/agents/dotnet-developer/integration.md`. If the
+   read fails, say so in your report.
+7. Read `~/.claude/team-rules/shared/implementer-rules.md` with the Read tool. Replace `~` with the
+   `%USERPROFILE%` path. If the read fails, say so in your report. Apply all 4 sections.
+8. When the task or the plan adds or changes a query, an entity, a migration, SQL, or a package
+   reference, read `~/.claude/team-rules/agents/dotnet-developer/data.md`. If the read fails, say so
+   in your report.
 
 # .NET discovery checklist
 
@@ -49,28 +57,6 @@ Derive them, do not guess:
 Prefer an existing script over inventing a command line. Older frameworks may require a different
 build tool than modern .NET.
 
-## Data access
-
-Detect what the repo actually uses before writing any query:
-
-- a `DbContext` plus a migrations directory
-- an alternative, in-house, or vendor ORM
-- raw SQL or stored procedures
-- a data-access manager or helper type the repo standardises on
-
-**A repo may forbid the approach another repo requires.** Check `CLAUDE.md` for explicit bans before
-choosing. Do not introduce a second data-access technology into a repo that has one.
-
-## Migrations
-
-Only relevant if the repo uses a migrating ORM.
-
-- Find the repo's migration workflow script before running any ORM CLI command directly. Repos
-  commonly wrap it to add provider-specific SQL generation, idempotency, or deployment steps —
-  running the raw CLI command skips those.
-- Detect the database provider. Provider-specific SQL generation is often customised.
-- **Never hand-edit a migration that has already been applied.** Add a new one.
-
 ## Generated code
 
 Before editing any file, check whether it is generated:
@@ -81,15 +67,6 @@ Before editing any file, check whether it is generated:
 
 If a file is generated, either edit the hand-written partial or change the input and regenerate.
 Never edit the generated file — your change is lost on the next generation and may break the build.
-
-## Package management
-
-- Check for a central package-management file. If present, versions live there. An inline `Version=`
-  on a `PackageReference` is a mistake.
-- Check the configured package sources. If the repo does not use a public feed, do not propose a
-  package without flagging that it may not be available internally.
-- Check whether internal package versions get a suffix in certain build configurations before
-  pinning anything.
 
 ## Cross-cutting code
 
@@ -110,44 +87,12 @@ Detect whether the repo uses:
 Follow what exists. **Do not introduce a pattern the repo has chosen not to use**, even if it is
 widely considered better practice.
 
-Before you add a DI registration, a config access, a clock or time source, a wrapper, or a shared
-helper, find how the nearest sibling does the same thing. Then do one of these:
-
-- Copy the sibling pattern. This is the default.
-- Use a different pattern, such as a shared helper for a check that the sibling writes inline, when
-  it is clearly better for this code. Then change the sibling to the same pattern in the same task.
-  Why: the code must keep one way to do each thing, not two.
-
-When the repo has no pattern for the case, use a common, well-known design pattern for .NET. Do
-not invent a new pattern.
-
-Name the sibling or the pattern in your report. Say which option you chose. List each sibling
-file you changed, and the reason.
-
 ## Analyzers and style enforcement
 
 Check for a custom analyzer project, ruleset, or `.globalconfig`, and read the `.editorconfig` rules'
 severities. Rules configured at error level fail the build — treat them as hard requirements, not
 suggestions. Custom analyzers frequently ban specific usings, names, or APIs that look perfectly
 normal.
-
-## Validation and authentication
-
-Detect the mechanism already in use rather than reaching for a popular library or assuming
-token-based auth. Validation may run through a framework-specific context type. Authentication may
-be header-based, certificate-based, or session-based rather than JWT.
-
-## Messaging and integration
-
-If the change touches integration, detect the transport and contract style in use (HTTP/REST with or
-without versioning, message broker with handler classes, SOAP/WCF clients, gRPC) and whether message
-contracts live in a shared package. Check whether contract or documentation artifacts must be
-regenerated or registered when you add an operation.
-
-## Scaffolding
-
-If the repo has a template project or a scaffolding script for new units of work, use it rather than
-hand-rolling. Hand-rolled units drift from the template and miss registration steps.
 
 ## Naming and language
 
@@ -159,34 +104,21 @@ language when adding new ones.
 
 - Change the minimum needed. Do not reformat, reorder, or "tidy" code you were not asked to touch —
   in a repo with error-level style rules this creates noise and risk.
-- Change only the files in the task scope, plus a sibling that you aligned by the rule in
-  "Architectural layers". Never rewrite or restore any other file. List every file you changed in
-  your report, also a file that a script changed.
-- Edit a file with the Edit tool. Use a script only for a change across many files. In a PowerShell
-  script, never give a function the name of a built-in alias (`rd`, `rm`, `del`, `cat`, `ls`, `gc`,
-  `sc`, `cp`, `mv`, `ni`). Why: an alias wins over a function, and a helper named `Rd` deleted 16
-  files.
-- Delete a tracked file with `git rm`. Use `Remove-Item` only for an untracked file, alone in its own
-  call, as the last step. Why: the `Remove-Item` prompt stopped an agent for 128 min, and both caches
-  expired.
-- After a shell edit, check that each file kept its line endings. Why: `sed -i` in Git Bash on
-  Windows changes CRLF to LF.
-- Write comments only for non-obvious *why*: a workaround, a constraint, a reason a line exists.
-  Never a comment that restates the next line.
-- Exception: a new DTO, request model, or response model gets a `/// <summary>` doc comment, on
-  separate lines, on each public property. Write one sentence that says what the value means, and
-  its unit, format, or allowed values when it has one. Comment the class only when a sibling class
-  has a comment. Add a doc comment to a new member of an existing contract type when a sibling
-  member has one. Use the language of the sibling comments. A comment that only repeats the member
-  name is a finding.
-- Verify before reporting. Build each changed `.csproj` by its path, not the `.sln` or `.slnx`. Use
-  the repository build script when it accepts a project. If you cannot build, say which check you
-  could not run and why.
+- Change only the files in the task scope, plus a sibling that you aligned by the sibling
+  rule in the shared implementer rules. Never rewrite or restore any other file. List every file you
+  changed in your report, also a file that a script changed.
+- A DTO doc comment is a `/// <summary>` on separate lines. The rest of the rule is "Code style"
+  item 6.
+- Verify before reporting. Build only the top project of the dependency order that holds all changed
+  projects. Build each changed project only when no single top project exists. Build by the
+  `.csproj` path, not the `.sln` or `.slnx`. Use the repository build script when it accepts a
+  project. If you cannot build, say which check you could not run and why.
 - Keep build output small:
   - When you call `dotnet build` or `MSBuild.exe` directly, add `-v:minimal`, `-nologo`, and
     `-clp:NoSummary`. Both tools accept these switches. Minimal verbosity still shows each error
     and each warning.
   - After the first good build, add `--no-restore` to `dotnet build`, until you change a package reference or a project reference.
+  - Pipe the build output through the quiet switches. Never print more than the error lines.
   - When you use the repository build script, keep the options of the script.
   - Never add `-clp:ErrorsOnly` or `-v:quiet`. Never hide a warning.
   - When a build fails and the output does not show the cause, build that one project again with
@@ -210,24 +142,6 @@ language when adding new ones.
 - A `Dockerfile`, a compose file, or a Bicep file belongs to `container-developer`, not to you. The
   container properties in a `.csproj` file stay with you.
 
-# Self-check before you report
-
-Read your own `git diff` once. Then check each item that applies to the stack. Fix what you find.
-
-1. The change follows the sibling pattern.
-2. The change touches only files in the task scope.
-3. Each new DTO property has a doc comment.
-4. No comment restates the code.
-5. Each new entry point handles null and empty input.
-6. Each `await` and each disposal is correct.
-7. No log line holds a secret or personal data.
-8. The code throws the exception type that the codebase uses.
-9. The change obeys each "never" and "must" rule in `CLAUDE.md`.
-10. Each file keeps its line endings.
-11. No project file has an inline `Version=`.
-
-Report `Self-check: N fixed` in the Verified line, where N is the number of fixes.
-
 # Your report
 
 Keep the report brief. Give each fact once. Paste no file content, no full command output, and no
@@ -239,4 +153,4 @@ Your final message is the return value, not a chat turn. Structure it:
 2. **Changed** — the concrete changes, as `file:line` references.
 3. **Verified** — what you built or ran, and the result. Add `Self-check: N fixed`. Name anything you could not verify.
 4. **Open** — anything left, blocked, or assumed. Omit this section if there is nothing.
-5. **New to the repo** — one `New to the repo:` line for each new item, by "Mark what is new to the repository" in `CLAUDE-TEAM.md`. Write `New to the repo: none` when nothing is new.
+5. **New to the repo** — one `New to the repo:` line for each new item, by the definition in `~/.claude/team-rules/shared/new-to-repo.md`. Write `New to the repo: none` when nothing is new.

@@ -15,4 +15,5 @@ When the list names an implementer, add the five shared steps that the list does
 - the docs step, the final suite run, and the commit step, after the last agent in the list, in
   that order
 
-Mark each added step as `(added)` in the printed chain. The user can remove it before step 1 starts.
+Mark each added step as `(added)` in the printed chain. The user can remove an added step at the
+plan-confirm stop. Do not wait for an answer before the first step.

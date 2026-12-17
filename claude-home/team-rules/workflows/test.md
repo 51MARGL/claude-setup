@@ -10,7 +10,7 @@ already exists, a wrong test, or a flaky test.
    it guards is reverted.
 4. Fix pass — `tester` only.
 5. `docs-updater` — the docs step.
-6. `tester` — the final suite run. See "The final suite run" in `shared-steps.md`.
+6. `tester` — the final suite run. See `steps/final-suite.md`.
 7. `git` — the commit step.
 
 If `tester` finds that production code is wrong, stop the chain. Print the failure, and offer the

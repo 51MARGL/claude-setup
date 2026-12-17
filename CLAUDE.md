@@ -5,7 +5,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 ## What this repository is
 
 The team Claude Code setup. `install.ps1` copies `claude-home\` into `%USERPROFILE%\.claude` on each
-team member's machine. `update.ps1` runs at each session start (a `SessionStart` hook), fast-forwards
+team member's machine. `update.ps1` runs at each session start (a `SessionStart` hook, `startup` only), fast-forwards
 the clone from `origin/master`, and runs `install.ps1 -UseSavedSwitches`.
 
 Each merge to `master` runs on every team machine at the next session start. Changes reach `master`
@@ -47,226 +47,23 @@ the installed copy. The next automatic update overwrites an edited installed fil
   or a whole folder from `claude-home\`, the installer deletes the installed copy too. The installer
   throws when `claude-home\` holds no file. It skips a saved path that is empty, is rooted, or
   contains `..` or `:`, and prints a warning.
-- **`claude-home\settings.json`**: merged, not copied. The merge is additive:
-  - `permissions.allow`, `permissions.deny`, and `permissions.ask`: team entries are added. A team
-    entry that you delete from this file stays on every machine that has it. No retire list exists
-    for permission entries, so an allow entry is a permanent grant on each machine. The allow entries
-    let the main session read `~/.claude/commands/orchestrate.md`, `~/.claude/orchestrate/`, and
-    `STE.md` with no prompt. The allow entry `mcp__codegraph__codegraph_explore` lets the
-    `Explore` agent call CodeGraph with no prompt. The main session reads the two `orchestrate` paths again after a
-    compact. Claude Code reads with no approval only inside the working directory and the
-    additional directories. The deny entries guard the usual command form. They are not a security
-    boundary around the program.
-  - `env` and other top-level keys (`model`, `effortLevel`, `env.CODEGRAPH_TELEMETRY`, ...): the installer adds a key only when
-    the user does not have it. A changed or deleted value never reaches an existing install.
-    `env.CLAUDE_CODE_FORK_SUBAGENT` `0` stops the `agent_summary` calls (a full-transcript model call
-    every 30 s for each background agent, only for the label in the agents panel). It also disables
-    fork subagents. A later delete of the key does not turn the calls back on for an existing install.
-  - `hooks`: a hook has the identity `command` + `args`. A hook with new `args` or a new `matcher`
-    is added as a second hook. An existing hook is never changed. A hook can have an `if` key, a
-    permission rule that limits when the hook runs. The installer copies `if` with the hook.
-  - `statusLine`: replaced.
-- **`mcp\servers.json`**: an entry has the type `stdio` or `http`. The installer adds it with
-  `claude mcp add --scope user`. An entry with `alwaysLoad` is added with
-  `claude mcp add-json --scope user`. The JSON argument gets `\"` escapes under Legacy mode, and
-  under Windows mode when `claude` is a `.cmd` or `.bat` file. The installer never changes an
-  existing server, with one exception. It replaces a server that has no `alwaysLoad` when the entry
-  has `alwaysLoad`, `type`, `command`, and `args` are the same, `env` is absent or empty, and the
-  server has no other key. It removes the server, then adds it with `add-json`. On an add failure it
-  adds the old entry again, and then warns in a saved-switches run and throws in a manual run. It
-  skips with a warning when the definition differs or `.claude.json` is not readable. Any other
-  changed entry reaches a machine only after the user runs `claude mcp remove <name> --scope user`
-  and `install.ps1` again.
-  When `claude` is not on `PATH` (a user with only Claude Desktop), `Write-ClaudeConfigMcpServers`
-  writes the missing servers into the top-level `mcpServers` of `%USERPROFILE%\.claude.json`. It uses
-  `System.Text.Json.Nodes`, so the key order and all other values stay. The shapes are the CLI
-  shapes: `http` has `type` and `url`, `stdio` has `type`, `command`, `args`, and an empty `env`, and
-  an `alwaysLoad` entry has the `servers.json` keys and no `env`. It never creates `.claude.json`. It
-  warns and writes nothing when the file is missing, empty, or invalid, or when `mcpServers` is not an
-  object. It never changes an existing server, with the same `alwaysLoad` exception as the CLI path:
-  it sets `"alwaysLoad": true` in place. A different definition gives a warning that tells the user
-  to delete the entry from `.claude.json`. The write copies the file to
-  `%USERPROFILE%\.claude.json.bak`, writes `.claude.json.team-setup.tmp`, and reads the file again. When the text
-  changed, it merges once more, and it skips with a warning when the file changes a second time. Then
-  it runs `Move-Item -Force`. The output has LF line ends, no BOM, and the final newline of the old
-  file. An IO error warns in a saved-switches run and throws in a manual run. `-WhatIf` writes
-  nothing. Known and accepted: the move replaces a symbolic link at `.claude.json` with a regular
-  file, a ReadOnly attribute does not stop the write, and a running Claude Code process can write
-  its old copy back. The next run adds the servers again.
-  `Get-Command` for `npm.cmd`, `claude`, and `git` takes the first match when `PATH` has two.
-  Before it adds the servers, `Install-CodeGraph` in `install.ps1` runs
-  `npm.cmd i -g @colbymchenry/codegraph@latest` in a manual run only. A saved-switches run of
-  `install.ps1` (the auto-update) runs no npm and prints a warning, and then `update.ps1` installs
-  CodeGraph. `-SkipMcp` skips it. It never upgrades. An npm
-  failure gives a warning and the install continues. `Install-CodeGraph` in `update.ps1` does the
-  install for the auto-update. It runs when `install-state.json` exists, `switches.SkipMcp` is not
-  true, and `codegraph` is not on `PATH`. It tries once per 24 hours and records the time in
-  `%USERPROFILE%\.claude\team-setup\codegraph-install-last-try.txt`. It deletes the file when
-  `codegraph` is installed. The lock file `codegraph-install.lock` in the same folder makes a second
-  session skip. When `npm.cmd` is missing, the message shows the npm command. When `npm prefix -g`
-  already holds `codegraph.cmd` (not on `PATH`) and `package.json` of the package has a readable
-  version, it runs no npm and shows no message. When `package.json` has no readable version, the
-  install is incomplete and it installs again (once per 24 hours). Otherwise it
-  runs the npm command with a timeout of 180 s (`-CodeGraphInstallTimeoutSeconds`). It skips npm when
-  less than 210 s of the hook timeout is left. After a success, the message is "The update installed
-  CodeGraph <version>. Restart Claude Code ..." (the version only when it matches a semver pattern).
-  On a failure the message is "CodeGraph failed to install. Run: npm i -g ... Then restart Claude Code.
-  See <log>." The `update.log` file holds the npm output.
-  This is an unattended `npm i -g` from the public registry, with the package install scripts. Both
-  npm child processes (`npm prefix -g` and the install) run in `%USERPROFILE%\.claude\team-setup`
-  and get no `ANTHROPIC_*` or `CLAUDE_CODE_*` variable. This is defence in depth only. The install
-  scripts run as the user and can read user files, such as `%USERPROFILE%\.claude\.credentials.json`.
-- **`hooks\codegraph-init.ps1`**: a synchronous `SessionStart` hook (`startup`, timeout 660, `async` false,
-  `statusMessage` "Initializing CodeGraph..."). It runs `codegraph init --yes <toplevel>` in each git
-  repo that has no index. The first start in such a repo waits for the init. It does nothing in a repo
-  that tracks `.codegraph` (any letter case), and also when `git ls-files` fails. The script kills
-  its own process tree after 570 s, below the hook timeout. After a success it prints "CodeGraph
-  indexed <repo> in <N> s." and returns `additionalContext` with the CodeGraph context line. After a failure or a timeout it prints "CodeGraph init failed in <repo>.
-  The hook tries again after 24 h. See <log>." and writes
-  `%USERPROFILE%\.claude\team-setup\codegraph-init-<hash>.failed`. It skips that repo for 24 h. A
-  success deletes the file. A pending marker
-  `%USERPROFILE%\.claude\team-setup\codegraph-init-<hash>.pending` makes a run that was killed during
-  init run init again. Every other path prints nothing. The `codegraph` MCP server looks for the
-  index again at each tool call, so the index works in the same session. It adds `.codegraph/` to `.git/info/exclude` (the common dir, so all worktrees) to keep `git status`
-  clean and to stop `git add -A` from adding `.codegraph/.gitignore`. It has no opt-out.
-  - `worktree` mode (`codegraph-init.ps1 worktree`): three async `PostToolUse` hooks, timeout 660. The
-    matchers are `EnterWorktree`, `Bash` with `if` `Bash(*worktree add*)`, and `PowerShell` with `if`
-    `PowerShell(*worktree add*)`. The hook finds new worktrees with `git worktree list --porcelain`.
-    It indexes a worktree only when the main repo has an index, the worktree has no db, and the
-    `.git` file of the worktree is under 10 minutes old. The run has a budget of 600 s. For a shell
-    call, it reads `git -C` only in the `worktree add` segment. It skips UNC paths. It deletes
-    `.failed` and `.pending` markers older than 30 days. The `SessionStart` behaviour is the same.
-- **`hooks\codegraph-search-guard.ps1`**: one script with the mode `pre` or `post`.
-  - `pre`: a synchronous `PreToolUse` hook (matcher `Grep|Glob|Bash|PowerShell`, timeout 10). It denies a
-    code search when all of these are true: the call is a search (the Grep tool, or a shell segment
-    that starts with `grep`, `egrep`, `fgrep`, `rg`, `findstr`, `Select-String`, `sls`, `git grep`,
-    `xargs grep`, `sed` with a regex address, or `Select-String` after `Get-ChildItem`, `gci`, `dir`, or `ls`) and the filter is
-    absent or names `.cs`, `.ts`, `.tsx`, `.js`, or `.jsx`; or the call is a file-name search (the
-    Glob tool, `find`, or a listing with `Get-ChildItem`, `gci`, `dir`, or `ls`) and the name
-    pattern has no extension, or names a code extension; the resolved search path is inside an index
-    (the hook walks up from each path to the nearest `.codegraph\codegraph.db` whose index holds at
-    least 1 file, and stops at a folder with `.git` and no db; a path outside every index is allowed;
-    a UNC path never reaches the disk; see "Index check" below);
-    `codegraph.cmd` is on `PATH`; `agent_type`
-    is not `git`, `devops`, `pr-reviewer`, `claude-code-guide`, or `statusline-setup`; and the gate of
-    this session and agent is closed, or the search is a blocked symbol search (see below).
-  - Path and command rules:
-    - A search of a folder that is an ancestor of the index folder is gated. The hook follows `cd`,
-      `Set-Location`, `sl`, `pushd`, `popd`, and Git Bash `/d/...` paths.
-    - The hook uses the folder of `git -C <path>` for `git grep` and `git ls-files`. Several `-C`
-      combine as in git. Before the subcommand, it skips `-c <k=v>`, and `--git-dir`, `--work-tree`,
-      `--namespace`, `--config-env`, `--super-prefix` with their value, and `-p`, `-P`, and each
-      other `--` option as one word. Any other option with one dash stops the match.
-    - A negated glob (`!...`) is not a filter.
-    - An assignment, a shell keyword, `$(`, `(`, or `{ }` does not hide the search command. The hook
-      skips `xargs` flags, and `xargs grep` counts also with no pipe. A search inside a
-      `ForEach-Object` block uses the filter of the listing before the pipe. PowerShell common value
-      flags such as `-ErrorAction` are not path operands.
-    - The hook checks a comma list and `{a,b}` braces part by part, up to 32 parts. More than 32
-      parts is a code search.
-    - `git ls-files <pathspec>` is a file-name search when the last path part has a wildcard or a
-      dot. A bare folder is allowed. A `:` pathspec is not a name pattern.
-  - Index check: a folder with `.codegraph\codegraph.db` counts as an index only when
-    `codegraph status --json <root>` reports `fileCount` above 0. An index with 0 files counts as no
-    index, and the walk continues up. A repo whose files CodeGraph does not index (such as this
-    repo: `.ps1`, `.md`, `.json`) gets no gate. The hook runs the status call at each check that
-    reaches an index. It keeps no cache on disk, and one hook run checks each root once. The call
-    has a timeout of 6 s, and runs in `%USERPROFILE%\.claude\team-setup`. A status failure, a
-    timeout, or bad JSON counts as no index, so the search runs. The hook skips the call, and the
-    search runs, when the root path has one of `& | < > ^ % ! ( ) , ; =`, whitespace, or `"`,
-    because `codegraph.cmd` runs through `cmd.exe`, which parses these characters in an unquoted
-    argument. One stopwatch covers the hook run, with a budget of 8500 ms. The hook starts a status
-    call only when the call can finish inside the budget, so only the first index in one run gets
-    checked. A later index counts as no index.
-  - `sed` rule: a `sed` segment is a search only when its script has a regex address, such as
-    `/pattern/p` or `/a/,/b/p`. The pattern is the regex in the first address. `sed` with only
-    line-number addresses (`sed -n '10,40p' file`), with `-i` or `--in-place`, or with `-f` is
-    not a search. The filter and repo checks are the same as for `grep`.
-  - Symbol rule: for a content search, the hook takes the pattern (the Grep tool `pattern`, the value
-    of `-e`, `--regexp`, or `-Pattern`, or else the first word that is not a flag or a flag value, or
-    the `sed` address regex). It strips `\b`, `\<`, `\>`, `^`, `$`, a trailing `(` or `\(`, and a
-    leading `\.` from each alternative (split on `|` and `\|`). The pattern is a symbol pattern when
-    each alternative is an identifier of at least 4 characters that is camelCase or PascalCase, or
-    has `_` between letters and at least one lowercase letter. A plain word such as `error`, and an
-    UPPER_SNAKE name such as `CHECK_CLIENT`, is not a symbol pattern. When the gate is
-    open, the hook denies a symbol search, with two exceptions:
-    - (a) Each symbol name was in an earlier symbol deny of this gate key, and a `codegraph_explore`
-      call ran after that deny. A symbol that CodeGraph cannot find can be searched after one try.
-    - (b) 1 symbol deny ran with no `codegraph_explore` call after it. The next symbol search runs.
-    A symbol search with a closed gate follows the normal closed-gate rule (the 1-deny rule). The deny
-    also records the names, so exception (a) applies after the next `codegraph_explore` call.
-  - Allowed searches (the hook exits with no deny, also with a closed gate):
-    - A file list: a Grep `glob` or a Glob `pattern` where each name (after brace expansion and a
-      split on `,`, up to 32 parts) has no `*`, `?`, `[`, `{`, or `}` in the file-name part, has a
-      letter, and has an extension, such as `SasCryptoUtils.cs` or `{A,B}.cs`. A name that starts
-      with `!` is not a file list. A `**/` folder prefix is allowed. A Grep with `path` of one existing file is allowed, and the file extension is not
-      used as a filter. A shell `grep` or `rg` is allowed when every path operand is an existing
-      file (1 to 20 operands, none with `*`, `?`, `[`, `{`, `$`, `%`, or a backtick).
-    - A folder with no code file: a search path that is a directory below an indexed root (not the
-      root, not a folder above it) and holds no `.cs`, `.ts`, `.tsx`, `.js`, or `.jsx` file does not
-      reach the index. The check walks up to the index and stops at a `.git` folder or file. It
-      scans the folder before the status call, so it starts no node process. At 5,000 files or
-      300 ms it counts the folder as code. An error counts as code.
-    - A config key: a content pattern where each alternative matches
-      `^[A-Z][A-Z0-9]*(_[A-Z0-9]+)+$` (the strip rules of the symbol rule apply), such as
-      `CHECK_CLIENT_CERTIFICATE`. CodeGraph does not index JSON, YAML, or environment keys. The
-      check runs after the index check. `CHECK_CLIENT|FooBar` is not a config key, and it is not a
-      symbol pattern.
-  - `post`: a `PostToolUse` hook (matcher `mcp__codegraph__codegraph_explore`, timeout 10) in the
-    same array as the `Agent|Task` strategic-compact hook. It writes the `.open` marker, also when
-    CodeGraph returns an error text. It also moves the names from `.symbols-denied` to
-    `.symbols-explored`, and deletes `.symbols-denied` and `.symbol-denies`.
-  - The gate key is `<session_id>-<agent_id|main>`. The gate opens after one `codegraph_explore` call
-    or after 1 deny. After the gate opens, only a plain-text search runs freely. The state is in
-    `%USERPROFILE%\.claude\team-setup\codegraph-search-guard\` (`.open`, `.denies`, `.symbol-denies`,
-    `.symbols-denied`, `.symbols-explored`). The deny path deletes files older than 7 days, also
-    these new files. The log is
-    `%USERPROFILE%\.claude\team-setup\codegraph-search-guard.log` (1 MB rotation). It has one line
-    for each deny, with only the tool name, the agent type, and the search command word. A symbol
-    deny adds the word `symbol`. The log has no pattern and no symbol name.
-    The deny reason also tells the agent not to repeat the search with another tool. It depends on
-    the agent type. For the type `Explore`, it tells the agent to call `codegraph_explore` (the 3
-    shared sentences of item 16), and a symbol deny names the blocked symbols and says that a search
-    for the same names runs after one CodeGraph call. For every other type, also an empty type (the
-    main session), it tells the agent to send the search to `Explore` with the `Agent` tool and not
-    to call `codegraph_explore` and then repeat the search. A symbol deny gives the blocked symbol
-    names to `Explore`. Why: a call to `codegraph_explore` by an agent that is not `Explore` filled
-    its context with source, and then the agent ran the same search.
-  - Accepted cost: the rule in "Send code questions and searches to Explore" tells a subagent not to
-    call `codegraph_explore` only to open the gate. In a subagent, a closed gate can still deny the
-    first inline code search once (Grep, Glob, or a shell search).
-  - File-name search rules: `find` counts its `-name`, `-iname`, `-path`, `-ipath`, `-wholename`, and
-    `-iwholename` values. It counts `-path` only with a wildcard, and `-regex` only with a code
-    extension. A listing counts its `-Filter`, `-Include`, and wildcard values, and only with
-    recursion (`-Recurse`, `-R`, or `**`). `find -type d` and `-Directory` are skipped, and so is
-    `-Exclude`. A name with no extension is a search, except a name on the allow list (`Dockerfile`,
-    `Makefile`, `README`, `LICENSE`, ...). A Glob tool call is allowed when the file-name part of
-    the pattern starts with a literal name (`[A-Za-z0-9_-]` with a letter) before any wildcard, such
-    as `**/OrderService*.cs`. This lets the model get the file names of one class (item 5 of "Code
-    search" in `CLAUDE-TEAM.md`). A Glob that starts with a wildcard, such as `**/*.cs`, is a search.
-  - It fails open: an error, a timeout, or a malformed or empty input lets the call run. It only
-    denies or prints nothing, and never returns "allow".
-  - Limits: the `(cd x; ...)` subshell scope and backtick substitution are not modelled. An operand
-    with `$`, `%`, or a backtick uses the directory instead. A mapped network drive is not filtered.
-    The hook checks only the first 20 search paths of a call. It does not check a path after the 20th.
-    `--git-dir` and `--work-tree` do not change the search folder. `--attr-source <tree-ish>` is
-    skipped without its value, so the value hides the subcommand and the search is not matched. A dotted name such as `MyApp.Services*` is allowed. A listing with no recursion is
-    allowed. `Where-Object -like` after a listing is not matched. `find -regex` with a group, such
-    as `.*\.(cs|ts)`, is allowed. `awk` and `perl` are not matched. The symbol test is a heuristic
-    for the shape of a name, so a symbol in a pattern with regex syntax is not found, and a
-    camelCase word that is not a symbol is blocked. The no-code folder check counts a folder as code
-    after 5,000 files or 300 ms. The file-list and shell-operand exceptions need a file that exists
-    now. A name that does not exist yet is searched as usual. The deny count is not atomic. Each Grep, Glob, Bash, and PowerShell
-    call starts `pwsh` once (about 1 s), also for a command that is not a search. A search that
-    reaches an index costs about 2 s more, because the status call starts node. A repo path with a
-    space or one of the characters in "Index check" gets no guard. The hook has no opt-out.
+- **`claude-home\settings.json`**: merged, not copied. The merge is additive. A team permission entry that you delete stays on every machine (no retire list). A top-level key reaches an existing install only when the user does not have it, and a changed or deleted value never reaches an existing install. A hook has the identity `command` + `args`, and an existing hook is never changed. `statusLine` is replaced.
+  Before a change to `install.ps1`, `update.ps1`, or `claude-home\settings.json`, read `docs\installer.md`.
+- **`mcp\servers.json`**: the installer adds an entry with `claude mcp add --scope user` (or `add-json` for `alwaysLoad`). It never changes an existing server, except the `alwaysLoad` upgrade. When `claude` is not on `PATH`, it writes `.claude.json` instead. `Install-CodeGraph` installs CodeGraph with npm, in a manual run of `install.ps1` and in `update.ps1`.
+  Before a change to `mcp\servers.json` or `Install-CodeGraph`, read `docs\installer.md`.
+- **`hooks\codegraph-init.ps1`**: a synchronous `SessionStart` hook that runs `codegraph init` in each git repo that has no index. A `worktree` mode indexes a new worktree. It has no opt-out.
+  Before a change to `codegraph-init.ps1`, read `docs\codegraph-hooks.md`.
+- **`hooks\codegraph-search-guard.ps1`**: a `PreToolUse` hook (mode `pre`) and a `PostToolUse` hook (mode `post`). The `pre` mode denies a code search inside a CodeGraph index until the agent calls `codegraph_explore` or sends the search to `Explore`. It fails open, and it has no opt-out.
+  Before a change to `codegraph-search-guard.ps1`, read `docs\codegraph-hooks.md`.
 - **Placeholders**: the installer replaces `{{CLAUDE_HOME}}` and `{{TEAM_SETUP_REPO}}` with real
   paths. Use them in every path in `settings.json`. The exception: a permission rule path uses `~/`
   (home-relative) and not a placeholder.
 - **`CLAUDE-TEAM.md`**: copied. The user's own `%USERPROFILE%\.claude\CLAUDE.md` gets only the
   import line `@~/.claude/CLAUDE-TEAM.md`. `CLAUDE-TEAM.md` imports `STE.md` with the line
   `@~/.claude/STE.md`. It also holds the section "Send code questions and searches to Explore" for
-  subagents.
+  subagents. It holds a trigger line (not the text) for "Code style" and for "Mark what is new to
+  the repository". The text lives in `team-rules\shared\code-style.md` and
+  `team-rules\shared\new-to-repo.md`.
 - **`STE.md`**: copied. It holds the full STE rules. The main session and each agent load it through
   the import in `CLAUDE-TEAM.md`. The `devops`, `git`, and `pr-reviewer` agents have
   `omitClaudeMd: true`, so they read `STE.md` themselves.
@@ -276,19 +73,39 @@ the installed copy. The next automatic update overwrites an edited installed fil
   When the file is missing or the read fails, the hook shows a message that the rules did not load.
   The hook walks up from `cwd` to the first folder with `.git`. It adds the CodeGraph context line
   when `<root>\.codegraph\codegraph.db` exists and `codegraph.cmd` is on `PATH`.
-- **`orchestrate\`**: copied. It holds one file for each `/orchestrate` workflow and
-  `shared-steps.md`. Step 0 of `commands\orchestrate.md` reads only the files of the chosen
-  workflow. The folder also holds 5 rules files that the main session reads on demand:
-  `resolve-reference.md`, `findings-rules.md`, `after-compact.md`, `final-report.md`, and
-  `effort.md`. The text of these sections lives there, because `orchestrate.md` must stay under the
-  cut of 20,000 characters (see "Writing rules"). The folder also holds 3 `agent-*.md` files that
-  `reviewer` (security and migration focus) and `tester` (browser check) read on demand. It also
-  holds `ui-ux-rules.md`, which `architect` (UI design), `frontend-developer` (UI change),
-  `reviewer` (UI focus), and `tester` (browser check) read on demand. The folder
-  is not under `commands\`, because each file there is a slash command.
+- **`team-rules\`**: copied. It holds 37 files in 5 groups. Step 0 of `commands\orchestrate.md` reads
+  only the files of the chosen workflow.
+  - `workflows\`, 7 files: `design.md`, `feature.md`, `bugfix.md`, `test.md`, `refactor.md`,
+    `review.md`, and `custom.md`.
+  - `steps\`, 7 files: `index.md` (the index and the Markdown-only skip) and 6 step files that a
+    workflow reads on demand: `branch.md`, `test.md`, `browser-check.md`, `fix-pass.md`,
+    `final-suite.md`, and `docs-commit.md`.
+  - `orchestrator\`, 6 rules files that the main session reads on demand: `resolve-reference.md`,
+    `findings.md`, `after-compact.md`, `compact-gates.md`, `final-report.md`, and `effort.md`.
+    The text of these sections lives there, because `orchestrate.md` must stay under the cut of
+    20,000 characters (see "Writing rules").
+  - `shared\`, 5 files that more than one reader loads: `code-style.md` (the "Code style"
+    rules; `CLAUDE-TEAM.md`, `CLAUDE-MAIN.md`, and `reviewer` read it), `new-to-repo.md` (the
+    `New to the repo:` mark; the implementers, `tester`, and `planner` read it), `ui-ux.md`
+    (`architect` for UI design, `frontend-developer` for a UI change, `reviewer` for the UI focus,
+    and `tester` for the browser check), and `implementer-rules.md` (the Edit-only rule, the delete
+    rule, the alias ban, the line-endings block, the sibling pattern rule, and the self-check; the 5
+    implementers, `tester`, and `docs-updater` read it at a start step), and `review-guards.md` (the
+    3 guards and "Reviewer model"; the main session reads it before the review step, and
+    `pr-reviewer` reads it at step 1).
+  - `agents\<name>\`, 12 files that one agent reads on demand: `agents\reviewer\security.md`,
+    `agents\reviewer\migration.md`, and `agents\reviewer\verify.md` (`reviewer`),
+    `agents\tester\browser-check.md`, `agents\tester\dotnet.md`, `agents\tester\typescript.md`, and
+    `agents\tester\powershell.md` (`tester`), `agents\planner\example.md` (`planner`),
+    `agents\architect\decisions.md` (`architect`), `agents\dotnet-developer\integration.md` and
+    `agents\dotnet-developer\data.md` (`dotnet-developer`; `data.md` at start step 8), and
+    `agents\devops\write.md` (`devops`, on a write).
+
+  The folder is not under `commands\`, because each file there is a slash command. The folder is not
+  named `rules\`, because Claude Code loads each `.md` file in `~/.claude/rules/` into every session.
 
 `update.ps1` names a file in its message when a new commit changes it (`$sensitivePaths`). The list
-has 49 paths in 3 groups:
+has 69 paths in 3 groups:
 
 1. The files that run code: `install.ps1`, `update.ps1`, `claude-home/hooks/main-session-rules.ps1`,
    `claude-home/hooks/notify.ps1`, `claude-home/hooks/codegraph-init.ps1`, `claude-home/hooks/codegraph-search-guard.ps1`,
@@ -297,12 +114,15 @@ has 49 paths in 3 groups:
 2. The files that set permissions, hooks, tools, or the model: `claude-home/settings.json`,
    `mcp/servers.json`, and the 15 agent files `claude-home/agents/<name>.md`.
 3. The rules that the main session loads or follows: `claude-home/CLAUDE-TEAM.md`,
-   `claude-home/CLAUDE-MAIN.md`, `claude-home/STE.md`, `claude-home/commands/orchestrate.md`, the 17
-   files `claude-home/orchestrate/<name>.md`, `claude-home/output-styles/audhd.md`,
+   `claude-home/CLAUDE-MAIN.md`, `claude-home/STE.md`, `claude-home/commands/orchestrate.md`, the 37
+   files `claude-home/team-rules/<group>/<name>.md`, `claude-home/output-styles/audhd.md`,
    `claude-home/skills/mistakes-log/SKILL.md`, and `claude-home/skills/strategic-compact/SKILL.md`.
 
 When you add a `.ps1` file, an agent file, or a rules file to `claude-home\`, add its path to
 `$sensitivePaths`.
+
+The `docs\` folder holds repo-only notes. The installer does not copy it. `docs-updater` updates
+`docs\*.md` when a script change makes it wrong.
 
 ## Texts that must agree
 
@@ -313,36 +133,47 @@ Several files hold the same fact. When you change one, change the others in the 
    `claude-home\agents\pr-reviewer.md`, and the `claude-home\agents\` row of the "Contents" table in
    `README.md`.
 2. **The guards and the reviewer model**: a guard adds a `Focus:` line to the `reviewer` handoff.
-   `orchestrate.md` ("The guards" and "Reviewer model") and `pr-reviewer.md` hold the same text.
-   Keep the two texts identical.
+   The guards and "Reviewer model" are only in `claude-home\team-rules\shared\review-guards.md`.
+   `orchestrate.md` and `pr-reviewer.md` read it. Do not copy them.
 3. **The list of tasks that need no agent chain**: only in `claude-home\CLAUDE-MAIN.md`
    ("Orchestrate multi-step work yourself"). `orchestrate.md` points to it. Do not copy it.
 4. **Rules from `MISTAKES.md`**: the PowerShell alias ban, the line-endings rule, the task-scope
    rule, and the delete rule (`git rm` for a tracked file, `Remove-Item` only for an untracked file,
-   alone in its own call, as the last step) are in several agent files (`dotnet-developer`, `frontend-developer`,
-   `powershell-developer`, `container-developer`, `markdown-developer`, `tester`, `docs-updater`).
-5. **The workflow chains**: the workflow files in `claude-home\orchestrate\` and the "Use
+   alone in its own call, as the last step), and the Edit-only rule (edit a file with the Edit tool,
+   never with an edit script). The alias ban, the delete rule, the Edit-only rule, and the
+   line-ending block (the bullet "Line endings: the repository decides" and its 4 sub-bullets) are
+   only in `claude-home\team-rules\shared\implementer-rules.md` (sections 1 and 2). The 7 agents
+   (`dotnet-developer`, `frontend-developer`, `powershell-developer`, `container-developer`,
+   `markdown-developer`, `tester`, `docs-updater`) read it at a start step. Do not copy these rules
+   into an agent file. The task-scope rule stays in each of the 7 agent files.
+5. **The workflow chains**: the workflow files in `claude-home\team-rules\workflows\` and the "Use
    `/orchestrate`" table in `README.md`.
 6. **The compact threshold**: the percent in `README.md` (strategic-compact row),
-   `claude-home\commands\orchestrate.md` (compact gates),
+   `claude-home\team-rules\orchestrator\compact-gates.md` ("How to decide"),
    `claude-home\skills\strategic-compact\SKILL.md`, and the `-Default` value in
    `suggest-compact.ps1`.
-7. **The design-pattern rule and the report brevity rule**: the design-pattern rule is in
-   `dotnet-developer`, `frontend-developer`, `powershell-developer`, and `container-developer`. The
-   "Keep the report brief" text is in the report section of every agent file.
-8. **The DTO doc-comment rule**: "Code style" item 6 in `claude-home\CLAUDE-TEAM.md`,
-   `dotnet-developer.md`, `frontend-developer.md`, and `reviewer.md`.
-9. **The test-run scopes**: `claude-home\orchestrate\shared-steps.md` (the test step, the fix pass,
-   and the final suite run), `bugfix.md` (the `reproduce` scope) and `refactor.md` (the `baseline`
-   scope) in the same folder, `tester.md`, and `README.md`. The system-wide impact criteria are
-   only in `shared-steps.md` ("The system-wide impact check"). `tester.md` and `README.md` point
-   to it. Do not copy them. The rule that skips the test step, the browser check step, and the
-   final suite run for a Markdown-only diff is in `shared-steps.md` and `README.md`. The
-   `plan-test.md` rule is in `shared-steps.md` (test step items 3 and 6) and `tester.md` (start step 5
-   and the "Tests" report item). The test step sends a planned test with no report entry back to
-   `tester` once. Keep the entry forms (`file:line`, "covered by", "skipped:") the same.
+7. **The design-pattern rule and the report brevity rule**: the design-pattern rule is only
+   in `claude-home\team-rules\shared\implementer-rules.md` (section 3). `dotnet-developer`,
+   `frontend-developer`, `powershell-developer`, and `container-developer` read it. Do not copy it.
+   The "Keep the report brief" text is in the report section of every agent file.
+8. **The DTO doc-comment rule**: only item 6 of `claude-home\team-rules\shared\code-style.md`.
+   `dotnet-developer.md` and `frontend-developer.md` keep one line with the comment syntax.
+   `reviewer.md` keeps one pointer line.
+9. **The test-run scopes**: `claude-home\team-rules\steps\test.md` (the test step),
+   `steps\fix-pass.md` (the fix pass), and `steps\final-suite.md` (the final suite
+   run), `workflows\bugfix.md` (the `reproduce` scope) and `workflows\refactor.md` (the `baseline`
+   scope) in the same `team-rules\` folder, the "Test-run scopes" section of `tester.md`, and
+   `README.md`. The system-wide impact
+   criteria are only in `steps\final-suite.md` ("The system-wide impact check"). `tester.md`
+   and `README.md` point to it. Do not copy them. The full suite runs only for criterion (b) (a build
+   or package file), also for the `refactor` baseline. The pipeline runs all tests on the pull
+   request. The rule that skips the test step, the browser check step, and the final suite run for a
+   Markdown-only diff is in `steps\index.md` and `README.md`. The `plan-test.md` rule is in
+   `steps\test.md` (items 3 and 6) and `tester.md` (start step 5 and the "Tests" report
+   item). The test step sends a planned test with no report entry back to `tester` once. Keep the
+   entry forms (`file:line`, "covered by", "skipped:") the same.
 10. **The toast text** "Waiting for agents. Nothing needed from you now.": `orchestrate.md`,
-    `README.md`, and `notify.ps1` (`$waitLine`).
+    `README.md`, `notify.ps1` (`$waitLine`), and rule 13 of `claude-home\output-styles\audhd.md`.
 11. **The `CLAUDE.md` read step**: the text "The root `CLAUDE.md` of the working directory is already
     in your context" is in `architect`, `planner`, `dotnet-developer`, `frontend-developer`,
     `powershell-developer`, `container-developer`, `markdown-developer`, `tester`, and `reviewer`.
@@ -355,7 +186,8 @@ Several files hold the same fact. When you change one, change the others in the 
 14. **The code-search rule**: "Code search" in `claude-home\CLAUDE-TEAM.md` and "How to search" in
     `claude-home\agents\explore.md`. Keep the same terms, the same list of file types, the ToolSearch
     step, the symbol check before a Grep, the Read exception, and the rule to treat the source that
-    `codegraph_explore` returned as read (item 8 in both files, word for word).
+    `codegraph_explore` returned as read (item 8 in both files, word for word). Only `explore.md`
+    has the `maxFiles` rule and the call cap.
 15. **The agents with the CodeGraph tool**: the `tools:` line of `architect`, `planner`,
     `reviewer`, `docs-updater`, `tester`, `explore`, and the 4 developer agents (`dotnet-developer`,
     `frontend-developer`, `powershell-developer`, `container-developer`) has
@@ -376,42 +208,55 @@ Several files hold the same fact. When you change one, change the others in the 
     `claude-home\CLAUDE-MAIN.md` (main session) and in `claude-home\CLAUDE-TEAM.md` (subagents).
     Keep the same source list (it has no deny reason, because the guard sends every agent type
     except `Explore` to `Explore`), the override sentence, the path sentence, the Grep and Glob
-    conditions, and the `sonnet` or `haiku` rule. The `Model policy` row of `orchestrate.md` has the
+    conditions, the breadth values, and the `sonnet` or `haiku` rule. The `Model policy` row of `orchestrate.md` has the
     `sonnet` rule too. The `codegraph_explore` conditions differ on purpose: the subagent text is
     wider (1 to 3 named symbols, 1 or 2 calls). The inline search conditions (the folder below the
     repo root, 1 to 3 tool calls, the shell search forms, the rule to send an empty result to
     `Explore`) are the same in both files. The wait rule after an `Explore` start is only in
-    `CLAUDE-TEAM.md`. The main session waits by the rule in `orchestrate.md` ("When you end a turn
-    only to wait for a background agent"). It does no search of its own that `Explore` can duplicate.
+    `CLAUDE-TEAM.md`. `CLAUDE-MAIN.md` has one sentence for the wait line (rule 13 of `audhd.md`).
+    The main session waits by the rule in `orchestrate.md` ("When you end a turn only to wait for a
+    background agent"). It does no search of its own that `Explore` can duplicate.
 18. **The output switches**: `dotnet-developer`, `frontend-developer`, `powershell-developer`, and
     `tester` use the same switches for the same tool (`-v:minimal -nologo -clp:NoSummary`,
     `--silent`, `tsc --pretty false`).
-19. **The self-check and the reviewer checklist**: "Self-check before you report" is identical in
-    the 4 developer files. Its items match "Never report" and the conventions checks in
+19. **The self-check and the reviewer checklist**: "Self-check before you report" is only in
+    `claude-home\team-rules\shared\implementer-rules.md` (section 4). The 4 developer agents read it.
+    Do not copy it. Its items match "Never report" and the conventions checks in
     `reviewer.md`. `markdown-developer` has its own self-check list for Markdown.
 20. **The plan sections**: the top-level headings in the "Plan format" of `planner.md` and the split
     rule in "The plan-confirm stop" of `orchestrate.md`. The chunk headings under `## For the
     implementer` and the file names `plan-implement.md` and `plan-implement-<n>.md` are the same in
     both files.
-21. **The compact gates and `findings.md`**: the gate letters A to D and `findings.md` are in
-    "Compact gates" of `orchestrate.md`, in `claude-home\orchestrate\after-compact.md`, and in
-    `claude-home\orchestrate\findings-rules.md` ("Before you ask about findings"). `shared-steps.md` (the
-    fix pass, "After each fix pass"), `test.md` (only gate C and gate D apply), and the
-    "What /orchestrate does" text of `README.md` use them. Keep the gate letters, the single block,
-    and the rule that a fix pass has no limit the same.
+21. **The compact gates and `findings.md`**: "Compact gates" of `orchestrate.md` holds the gate
+    letters A to D and the block. `claude-home\team-rules\orchestrator\compact-gates.md` holds "How to decide",
+    "How to ask", and "After a compact". `orchestrator\after-compact.md` lists the files to read again.
+    `findings.md` is in `orchestrator\findings.md` ("Before you ask about findings"). `steps\fix-pass.md`
+    ("After each fix pass"), `workflows\test.md` (gate C, gate D, and gate B after the re-test of a fix pass),
+    and the "What /orchestrate does" text of `README.md` use them. `orchestrator\findings.md` holds the
+    non-blocking dialog and the status `acknowledged`. `steps\fix-pass.md` holds the selection
+    loop. `orchestrator\final-report.md` never prints while a finding is `open`. Keep these 3 texts the same. Keep
+    the gate letters, the single block, and the rule that a fix pass has no limit the same. The
+    "What /orchestrate does" text of `README.md` describes the loop in one sentence.
 22. **The implementer list**: `dotnet-developer`, `frontend-developer`, `powershell-developer`,
-    `container-developer`, and `markdown-developer` are in `feature.md`, `planner.md`, `README.md`,
+    `container-developer`, and `markdown-developer` are in `workflows\feature.md`, `planner.md`, `README.md`,
     and the "implementer agents" row of the "Model policy" table in `orchestrate.md`. Keep the five
     names the same.
 23. **The `New to the repo:` mark**: the definition is only in "Mark what is new to the repository"
-    in `claude-home\CLAUDE-TEAM.md`. The **New to the repo** report item is identical in the 5
+    in `claude-home\team-rules\shared\new-to-repo.md`. The **New to the repo** report item is identical in the 5
     implementer files and `tester.md`. `planner.md` (the plan `## Summary`, the `plan-implement`
     files, and the return), `orchestrate.md` (plan-confirm step 4 and the `state.md` item list), and
-    `final-report.md` use the same mark. Do not copy the definition.
+    `orchestrator\final-report.md` use the same mark. Do not copy the definition.
 24. **The UI file types**: the 7 types `.tsx`, `.jsx`, `.css`, `.scss`, `.sass`, `.less`, and `.html`
-    are in "The browser check step" of `shared-steps.md`, in the UI guard of `orchestrate.md` and
-    `pr-reviewer.md`, in the `Focus: ui` rule of `frontend-developer`, and in `README.md` (the
-    guard list). Keep the lists the same.
+    are in `steps\index.md` (the index), in `steps\browser-check.md`, in the UI guard of
+    `claude-home\team-rules\shared\review-guards.md`, in the `Focus: ui` rule of `frontend-developer`, and in `README.md` (the
+    guard list and the browser check file types). Keep the lists the same.
+25. **On-demand files**: each trigger line names the exact path `~/.claude/team-rules/<folder>/<file>`. Each
+    file in `claude-home\team-rules\` is in `$sensitivePaths`. The trigger is a numbered start step
+    or a condition at the step that uses it. The trigger lines for `docs\installer.md` and
+    `docs\codegraph-hooks.md` are in "How the installer treats each file" in this file.
+26. **The end line**: rule 13 of `claude-home\output-styles\audhd.md` holds the rule.
+    `orchestrate.md` (step block `Then:`, plan-confirm stop, gate block) and `CLAUDE-MAIN.md` point
+    to it. Do not copy it.
 
 ## Writing rules for this repository
 
@@ -439,4 +284,4 @@ Several files hold the same fact. When you change one, change the others in the 
   `CLAUDE-TEAM.md`, `CLAUDE-MAIN.md`, or an agent file here, through a pull request.
 - Keep `claude-home\commands\orchestrate.md` at 18,500 characters or less. Why: after a compact,
   Claude Code injects the skill again and cuts it at 20,000 characters. Move a rarely used section
-  to a file in `claude-home\orchestrate\` and add its path to `$sensitivePaths`.
+  to a file in `claude-home\team-rules\` and add its path to `$sensitivePaths`.

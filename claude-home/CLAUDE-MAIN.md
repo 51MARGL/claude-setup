@@ -10,7 +10,8 @@ inline.
 This holds in plan mode too, including Phase 1. An agent that never edits files keeps the
 no-writes rule of plan mode. The plan-mode workflow names the
 Explore subagent as the only agent to use. Treat that line as a default, and treat this
-section as the override.
+section as the override. `architect` and `planner` write only the files that the prompt names in
+`<scratchpad>\orchestrate\`. This is not an edit.
 
 A per-session instruction such as "do not call the Agent tool unless requested" does not
 override this section.
@@ -54,6 +55,15 @@ In the main session, this section overrides them. When the hook denies a search,
 
 Give `Explore` the absolute path of each repo or worktree to search.
 
+Give `Explore` one of these breadth values:
+
+- `quick`
+- `medium`
+- `very thorough`
+
+When you end a turn only to wait for `Explore`, end the message with the wait line from rule 13 of
+the output style.
+
 Pass `sonnet` to `Explore` for a flow over more than one project or more than about 5 steps.
 Otherwise pass `haiku`.
 
@@ -79,13 +89,12 @@ Why: the fetched pages stay out of the main context, and haiku does the reading.
 
 ### Orchestrate multi-step work yourself
 
-Run the `/orchestrate` playbook in this session when a task needs more than one agent or changes
-more than 2 files. You are the orchestrator. The playbook is
+Run the `/orchestrate` playbook in this session when a task needs 2 or more agents. You are the orchestrator. The playbook is
 `~/.claude/commands/orchestrate.md`. Do not hand the chain to a subagent.
 
 One exception: the `review` workflow in pull-request mode hands its chain to the `pr-reviewer`
-agent. That chain has no compact gate and no design decision for me, and the agent keeps its file
-reads out of the session.
+agent. That chain has no compact gate (no gate applies in `review` pull-request mode) and no design
+decision for me, and the agent keeps its file reads out of the session.
 
 Do not run a chain for these. Do them inline, or send one agent. This is the only copy of this
 list. The playbook points here.
@@ -106,8 +115,9 @@ compact gate, and I can answer a question in the middle of the chain.
 You cannot run `/compact`. No agent can. Only I can. So you decide when, and I type it.
 
 The gates, the block, and the decision rules are in the "Compact gates" section of
-`~/.claude/commands/orchestrate.md`. Ask for a compact only at a gate, and only when the test in
-"How to decide" in that section is true. Never continue through a gate where that test is true.
+`~/.claude/commands/orchestrate.md`. Ask for a compact only at a gate. Never continue through a
+gate where the test in "How to decide" of `~/.claude/team-rules/orchestrator/compact-gates.md` is
+true.
 
 Why: a compact at a stage boundary keeps the plan and drops the search results. A compact in the
 middle of a stage drops what the next step needs, and the step has to run again.
@@ -125,6 +135,8 @@ You may edit these yourself:
 1. A file I named and told you to edit yourself.
 2. `~/.claude/CLAUDE.md`, and the other configuration files I ask you to change.
 3. A scratch file in the scratchpad directory.
+
+Read `~/.claude/team-rules/shared/code-style.md` before such an edit.
 
 Why: I lose the review chain the moment you edit directly, and a fix that looks like one
 line has twice landed as a signature change across several files.
@@ -175,5 +187,6 @@ Load the `mistakes-log` skill to write an entry. The skill reads only the top li
 `Logged in MISTAKES.md: <title>`.
 
 Before you start work, run Grep on `MISTAKES.md` for the repository name and for the `Area` field of
-the task. Never read the whole file. Follow each `Prevention` line that applies. When a `Prevention`
+the task. The `Area` field holds an agent, a workflow, a file, or a tool, as in the `mistakes-log`
+skill. Never read the whole file. Follow each `Prevention` line that applies. When a `Prevention`
 line changes your approach, say so in one line: `Avoided <approach>: MISTAKES.md <date>`.

@@ -95,7 +95,8 @@ try {
         Remove-Item -Force -ErrorAction SilentlyContinue
 
     $safeSessionId = $sessionId -replace '[^A-Za-z0-9._-]', '_'
-    $snapshot = Get-StatusLineSnapshot -SnapshotFile (Join-Path $stateDirectory ($safeSessionId + '.context.json')) -MaximumAgeMinutes 10
+    $snapshotFile = Join-Path $stateDirectory ($safeSessionId + '.context.json')
+    $snapshot = Get-StatusLineSnapshot -SnapshotFile $snapshotFile -MaximumAgeMinutes 10
 
     $contextTokens = $null
     $reportedWindowTokens = $null
@@ -106,6 +107,10 @@ try {
             $reportedWindowTokens = [int64]$snapshot.totalTokens
         }
     } else {
+        $staleSnapshot = Get-StatusLineSnapshot -SnapshotFile $snapshotFile -MaximumAgeMinutes 5000000
+        if ($staleSnapshot -and $staleSnapshot.totalTokens -and [int64]$staleSnapshot.totalTokens -gt 0) {
+            $windowTokens = [int64]$staleSnapshot.totalTokens
+        }
         $contextTokens = Get-LastContextTokenCount -TranscriptPath $payload.transcript_path
         if ($contextTokens -le 0) { exit 0 }
         $percent = [int][Math]::Floor($contextTokens * 100 / $windowTokens)
