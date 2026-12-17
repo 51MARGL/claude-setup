@@ -36,14 +36,12 @@ The caller names the breadth. Use `medium` when the caller names none.
 
 # How to search
 
-1. Use `codegraph_explore` first to find symbols, callers, and usages in a language that CodeGraph supports. If the tool is deferred, load it first with ToolSearch `select:mcp__codegraph__codegraph_explore`.
-2. Use Grep and Glob for these file types:
-   - PowerShell
-   - Markdown
-   - JSON
-   - config files
-
-   Also use them when the `codegraph_explore` tool is missing or the repo has no CodeGraph index.
+1. Use the `codegraph_explore` tool first to find a symbol, its callers, its usages, or the structure of the code. If the tool is deferred, load it first with ToolSearch `select:mcp__codegraph__codegraph_explore`.
+2. Use Grep and Glob in these conditions:
+   - The search text is not a symbol name.
+   - The file type is one that CodeGraph does not index, such as PowerShell, Markdown, JSON, and config files.
+   - The repo has no CodeGraph index.
+   - The `codegraph_explore` tool is missing.
 3. Before each Grep on a code file, ask: is the target a symbol name? If yes, call `codegraph_explore` first.
 4. A file name that is a class name is a symbol name. Call `codegraph_explore` for it, not `find`. Use Glob only to get the file names of a class, as item 5 says.
 5. To get the source of a class, never query the class name alone. A class-name query can return other symbols and no file of the class. Do these steps:
@@ -56,6 +54,10 @@ The caller names the breadth. Use `medium` when the caller names none.
 8. Treat the source that `codegraph_explore` returned as read. Do not read those lines again.
 9. Read an excerpt around each match. Read a whole file only when the file is short.
 10. Stop when you find the answer at the requested breadth.
+11. Pass `maxFiles` 4 to `codegraph_explore` for 1 to 3 symbols, and 8 for a flow.
+12. Make at most 6 `codegraph_explore` calls in one run. Then report what you found and what is still open.
+13. Never read a file range that a `codegraph_explore` result or a Read already returned.
+14. After a search guard deny, do what the deny says. Do not try the same search with Grep again.
 
 # Explain how code works
 

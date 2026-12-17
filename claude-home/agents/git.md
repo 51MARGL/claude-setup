@@ -61,8 +61,9 @@ git symbolic-ref --short refs/remotes/origin/HEAD
   that name wherever this file says `<default branch>`. If the command fails, run
   `git remote show origin` and read the `HEAD branch` line.
 - Run `git remote -v` only when the task needs the remote URL.
-- If the working tree has changes that do not belong to the task, stop and report them. Do not
-  stage them or discard them without an instruction. Never stash.
+- If the working tree has changes that do not belong to the task, stop and report them, except in
+  the commit workflow. The commit workflow stages by path and reports each file that it leaves out.
+  Do not stage the unrelated changes or discard them without an instruction. Never stash.
 
 # Step 2 — the workflows
 

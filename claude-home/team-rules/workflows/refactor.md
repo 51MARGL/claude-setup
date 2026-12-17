@@ -8,8 +8,9 @@
 3. `tester` — the baseline scope. Add no test. Record two sets of counts:
    - the counts of the tests that cover the code from step 1
    - the counts of the full suite of each test project from the scope in "The final suite run" in
-     `shared-steps.md`. Record them only when "The system-wide impact check" in `shared-steps.md`
-     fires on the planned change. No diff exists yet, so decide from the `architect` and `Explore`
+     `steps/final-suite.md`. Record them only when criterion (b) in "The system-wide impact
+     check" in `steps/final-suite.md` fires on the planned change. Otherwise record the
+     covering-test baseline only. No diff exists yet, so decide from the `architect` and `Explore`
      output.
 4. `planner` — plan the change. Give it the path of `design-note.md`, the `Explore` caller map, and the
    baseline counts from step 3.
@@ -20,11 +21,11 @@
    covering-test baseline.
 8. The review step: `reviewer`, with each `Focus:` line that a guard adds. See "The guards" in
    `orchestrate.md`.
-9. Fix pass — see "The fix pass" in `shared-steps.md`.
+9. Fix pass — see `steps/fix-pass.md`.
 10. `docs-updater` — the docs step.
-11. `tester` — the final suite run. See "The final suite run" in `shared-steps.md`. Its
+11. `tester` — the final suite run. See `steps/final-suite.md`. Its
    counts must match the full-suite baseline from step 3. When step 3 recorded a full-suite
-   baseline, run the full suite, also when the check does not fire on the diff. Otherwise compare
-   the counts with the covering-test baseline. When the diff fires the impact check but step 3
+   baseline, run the full suite, also when criterion (b) does not fire on the diff. Otherwise compare
+   the counts with the covering-test baseline. When the diff fires criterion (b) but step 3
    recorded no full-suite counts, run the full suite. Write "no baseline" in the final report.
 12. `git` — the commit step.

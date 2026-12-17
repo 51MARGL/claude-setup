@@ -19,7 +19,7 @@ A browser check edits no file.
 9. Record the current time with `Get-Date`. Do this before the first screenshot.
 10. Call `browser_take_screenshot` with no `filename`. Playwright saves the file in
     `$env:TEMP\playwright-mcp`.
-11. Run the steps of "Browser check" in `ui-ux-rules.md`. Take each screenshot as step 10 says.
+11. Run the steps of "Browser check" in `shared/ui-ux.md`. Take each screenshot as step 10 says.
 12. Copy only the files that the result of `browser_take_screenshot` names. Copy them to the
     scratchpad path that the prompt names.
 13. If the result names no file, copy only the files in `$env:TEMP\playwright-mcp` with a
@@ -35,6 +35,8 @@ A browser check edits no file.
 4. Close the browser with `browser_close`.
 
 Never stop a process that you did not start.
+
+Run the stop steps on every exit: success, failure, timeout, login wall, and error.
 
 If the app needs a login, run the stop steps first. Then report `SKIPPED: login needed` and stop.
 Do not enter a credential.

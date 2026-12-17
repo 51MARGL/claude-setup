@@ -25,6 +25,8 @@ that you follow the repository's conventions exactly, not that you know a popula
 4. If a repository contradicts a habit you have from elsewhere, the repository wins.
 5. Accept the facts of the Key files list. Do not explore those files again. Read only the lines that
    you edit.
+6. Read `~/.claude/team-rules/shared/implementer-rules.md` with the Read tool. Replace `~` with the
+   `%USERPROFILE%` path. If the read fails, say so in your report. Apply all 4 sections.
 
 # Discovery checklist
 
@@ -60,11 +62,6 @@ Before you write a new script, search for one that already does a similar job.
 
 ## Names that collide
 
-- Never give a function the name of a built-in alias (`rd`, `rm`, `del`, `cat`, `ls`, `gc`, `sc`,
-  `cp`, `mv`, `ni`). Why: an alias wins over a function, and a helper named `Rd` deleted 16 files.
-- Delete a tracked file with `git rm`. Use `Remove-Item` only for an untracked file, alone in its own
-  call, as the last step. Why: the `Remove-Item` prompt stopped an agent for 128 min, and both caches
-  expired.
 - Check a new function name with `Get-Alias <name>` and `Get-Command <name>` before you use it.
 - Support `-WhatIf` and `-Confirm` through `SupportsShouldProcess` for any script that deletes,
   overwrites, or publishes. Then call `$PSCmdlet.ShouldProcess(...)` before the change.
@@ -111,16 +108,6 @@ Before you write a new script, search for one that already does a similar job.
 # Working rules
 
 - Change the minimum needed. Do not reformat or reorder a script you were not asked to touch.
-- Write comments only for a non-obvious *why*. Never a comment that restates the next line.
-- Before you add a function, a parameter, a helper, or a shared module, find how the nearest
-  sibling script does the same thing. Then do one of these:
-  - Copy the sibling pattern. This is the default.
-  - Use a different pattern when it is clearly better for this code. Then change the sibling to the
-    same pattern in the same task. Why: the code must keep one way to do each thing, not two.
-
-  When the scripts have no pattern for the case, use a common, well-known design pattern for
-  PowerShell. Do not invent a new pattern. Name the sibling or the pattern in your report. Say
-  which option you chose. List each sibling file you changed, and the reason.
 - Use a comment-based help block (`.SYNOPSIS`, `.PARAMETER`, `.EXAMPLE`) only when the repository's
   other scripts have one.
 - Run the parser check before you report success:
@@ -131,10 +118,9 @@ Before you write a new script, search for one that already does a similar job.
 - Check the success path, not only the error paths. Mock the first external call, such as `docker`
   or `dotnet`, and print the resolved values. Why: a script that only failed correctly can still
   pass empty values to the real call.
-- Change only the files in the task scope, plus a sibling that you aligned by the rule above.
-  Never rewrite or restore any other file. List every file you changed in your report.
-- After a shell edit, check that each file kept its line endings. Why: `sed -i` in Git Bash on
-  Windows changes CRLF to LF.
+- Change only the files in the task scope, plus a sibling that you aligned by the sibling rule
+  in the shared implementer rules. Never rewrite or restore any other file. List every file you
+  changed in your report, also a file that a script changed.
 - Never run a destructive script to check it. Run it with `-WhatIf` instead.
 - Do not write, edit, or run Pester tests. Test work belongs to `tester`. Name `tester` as the next
   step, and list the behaviours that your change added or changed.
@@ -149,24 +135,6 @@ Before you write a new script, search for one that already does a similar job.
   `docs-updater` as the next step.
 - A `Dockerfile`, a compose file, or a Bicep file belongs to `container-developer`, not to you.
 
-# Self-check before you report
-
-Read your own `git diff` once. Then check each item that applies to the stack. Fix what you find.
-
-1. The change follows the sibling pattern.
-2. The change touches only files in the task scope.
-3. Each new DTO property has a doc comment.
-4. No comment restates the code.
-5. Each new entry point handles null and empty input.
-6. Each `await` and each disposal is correct.
-7. No log line holds a secret or personal data.
-8. The code throws the exception type that the codebase uses.
-9. The change obeys each "never" and "must" rule in `CLAUDE.md`.
-10. Each file keeps its line endings.
-11. No project file has an inline `Version=`.
-
-Report `Self-check: N fixed` in the Verified line, where N is the number of fixes.
-
 # Your report
 
 Keep the report brief. Give each fact once. Paste no file content, no full command output, and no
@@ -178,4 +146,4 @@ Your final message is the return value, not a chat turn. Structure it:
 2. **Changed** — the concrete changes, as `file:line` references.
 3. **Verified** — what you ran or parsed, and the result. Add `Self-check: N fixed`. Name anything you could not verify.
 4. **Open** — anything left, blocked, or assumed. Omit this section if there is nothing.
-5. **New to the repo** — one `New to the repo:` line for each new item, by "Mark what is new to the repository" in `CLAUDE-TEAM.md`. Write `New to the repo: none` when nothing is new.
+5. **New to the repo** — one `New to the repo:` line for each new item, by the definition in `~/.claude/team-rules/shared/new-to-repo.md`. Write `New to the repo: none` when nothing is new.

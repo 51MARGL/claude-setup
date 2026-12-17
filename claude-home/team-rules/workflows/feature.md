@@ -6,7 +6,7 @@
 1. `planner` — produce the phased implementation plan. Give it the path of `design-note.md` when
    step 0 ran.
 2. The plan-confirm stop. See "The plan-confirm stop" in `orchestrate.md`.
-3. `git` — the branch step. See "Shared steps" in `shared-steps.md`.
+3. `git` — the branch step. See `steps/branch.md`.
 4. Implementer — `dotnet-developer`, `frontend-developer`, `powershell-developer`,
    `container-developer`, or `markdown-developer` (a Markdown file that is the deliverable),
    chosen by the files the plan touches. Run one implementer for each chunk file, in order. Run
@@ -15,10 +15,10 @@
    schema, tell the implementer to generate the migration through the repository's own workflow
    script.
 5. `tester` — the test step. Give it the test plan from step 1.
-6. `tester` — the browser check step. See "The browser check step" in `shared-steps.md`.
+6. `tester` — the browser check step. See `steps/browser-check.md`.
 7. The review step: `reviewer`, with each `Focus:` line that a guard adds. See "The guards" in
    `orchestrate.md`.
-8. Fix pass — see "The fix pass" in `shared-steps.md`.
+8. Fix pass — see `steps/fix-pass.md`.
 9. `docs-updater` — the docs step.
-10. `tester` — the final suite run. See "The final suite run" in `shared-steps.md`.
+10. `tester` — the final suite run. See `steps/final-suite.md`.
 11. `git` — the commit step.

@@ -643,7 +643,14 @@ try {
         }
         if ($PSCmdlet.ShouldProcess($targetPath, 'Copy file')) {
             New-Item -ItemType Directory -Path (Split-Path -Parent $targetPath) -Force | Out-Null
-            Copy-Item -LiteralPath $sourceFile.FullName -Destination $targetPath -Force
+            $temporaryPath = $targetPath + '.team-setup.tmp'
+            try {
+                Copy-Item -LiteralPath $sourceFile.FullName -Destination $temporaryPath -Force
+                Move-Item -LiteralPath $temporaryPath -Destination $targetPath -Force
+            } catch {
+                Remove-Item -LiteralPath $temporaryPath -Force -ErrorAction SilentlyContinue
+                throw
+            }
             $installedFiles.Add($relativePath)
             Write-Host "Installed $relativePath"
         }

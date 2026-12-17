@@ -20,6 +20,7 @@ function Get-GitBranch {
 
     # Reads .git/HEAD directly instead of shelling out to `git`, which costs
     # ~245ms across two process launches on this machine.
+    if ($Cwd -match '^(\\\\|//)') { return $null }
     $dir = $Cwd
     $gitEntry = $null
     while ($dir) {

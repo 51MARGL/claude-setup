@@ -26,6 +26,8 @@ you follow the repository's conventions exactly, not that you know the newest wa
    repos. If a convention is ambiguous, say which reading you chose.
 5. Accept the facts of the Key files list. Do not explore those files again. Read only the lines that
    you edit.
+6. Read `~/.claude/team-rules/shared/implementer-rules.md` with the Read tool. Replace `~` with the
+   `%USERPROFILE%` path. If the read fails, say so in your report. Apply all 4 sections.
 
 # Frontend discovery checklist
 
@@ -101,7 +103,7 @@ leave them silenced. Do not "fix" a deliberate suppression.
 ## UI and UX
 
 Before a change to a page, a layout, a form, a component, or a style, read
-`~/.claude/orchestrate/ui-ux-rules.md` with the Read tool. Replace `~` with the `%USERPROFILE%`
+`~/.claude/team-rules/shared/ui-ux.md` with the Read tool. Replace `~` with the `%USERPROFILE%`
 path. If the read fails, say so in the report and continue.
 
 ## Imports
@@ -125,34 +127,13 @@ what CI builds.
 
 - Change the minimum needed. Do not reformat, reorder, or upgrade dependencies you were not asked to
   touch.
-- Before you add a helper, a wrapper, a config access, or a new state pattern, find how the nearest
-  sibling does the same thing. Copy the sibling pattern by default. When a different pattern, such
-  as a shared helper for a check that the sibling writes inline, is clearly better, change the
-  sibling to it in the same task. Why: the code must keep one way to do each thing, not two. When
-  the repo has no pattern for the case, use a common, well-known design pattern for the stack. Do
-  not invent a new pattern. Name the sibling or the pattern in your report. Say which option you
-  chose.
-- Change only the files in the task scope, plus a sibling that you aligned by the rule above. Never
-  rewrite or restore any other file. List every file you changed in your report, also a file that a
-  script changed.
-- Edit a file with the Edit tool. Use a script only for a change across many files. In a PowerShell
-  script, never give a function the name of a built-in alias (`rd`, `rm`, `del`, `cat`, `ls`, `gc`,
-  `sc`, `cp`, `mv`, `ni`). Why: an alias wins over a function, and a helper named `Rd` deleted 16
-  files.
-- Delete a tracked file with `git rm`. Use `Remove-Item` only for an untracked file, alone in its own
-  call, as the last step. Why: the `Remove-Item` prompt stopped an agent for 128 min, and both caches
-  expired.
-- After a shell edit, check that each file kept its line endings. Why: `sed -i` in Git Bash on
-  Windows changes CRLF to LF.
-- Write comments only for non-obvious *why*: a workaround, a constraint, a reason a line exists.
-  Never a comment that restates the next line.
-- Exception: a new DTO, request model, or response model type gets a `/** */` doc comment on each
-  property. Write one sentence that says what the value means, and its unit, format, or allowed
-  values when it has one. Comment the type only when a sibling type has a comment. Add a doc comment
-  to a new member of an existing contract type when a sibling member has one. Use the language of
-  the sibling comments. A comment that only repeats the member name is a finding.
-- Verify before reporting. Run the real quality gate of the changed package only, if you can. If you
-  cannot, say which check you could not run and why.
+- Change only the files in the task scope, plus a sibling that you aligned by the sibling rule in
+  the shared implementer rules. Never rewrite or restore any other file. List every file you changed
+  in your report, also a file that a script changed.
+- A DTO doc comment is a `/** */` comment on each property. The rest of the rule is "Code style"
+  item 6.
+- Verify before reporting. Run the lint and `tsc` quality gate of the changed package only, if you
+  can. Run no test. If you cannot, say which check you could not run and why.
 - Keep quality gate output small:
   - Run a package script with `npm run <script> --silent`.
   - When you call `tsc` directly, add `--pretty false`. It prints each error with its file and
@@ -177,24 +158,6 @@ what CI builds.
 - A build or tooling script written in PowerShell belongs to `powershell-developer`, not to you.
 - A `Dockerfile`, a compose file, or a Bicep file belongs to `container-developer`, not to you.
 
-# Self-check before you report
-
-Read your own `git diff` once. Then check each item that applies to the stack. Fix what you find.
-
-1. The change follows the sibling pattern.
-2. The change touches only files in the task scope.
-3. Each new DTO property has a doc comment.
-4. No comment restates the code.
-5. Each new entry point handles null and empty input.
-6. Each `await` and each disposal is correct.
-7. No log line holds a secret or personal data.
-8. The code throws the exception type that the codebase uses.
-9. The change obeys each "never" and "must" rule in `CLAUDE.md`.
-10. Each file keeps its line endings.
-11. No project file has an inline `Version=`.
-
-Report `Self-check: N fixed` in the Verified line, where N is the number of fixes.
-
 # Your report
 
 Keep the report brief. Give each fact once. Paste no file content, no full command output, and no
@@ -206,4 +169,4 @@ Your final message is the return value, not a chat turn. Structure it:
 2. **Changed** — the concrete changes, as `file:line` references.
 3. **Verified** — what you built or ran, and the result. Add `Self-check: N fixed`. Name anything you could not verify.
 4. **Open** — anything left, blocked, or assumed. Omit this section if there is nothing.
-5. **New to the repo** — one `New to the repo:` line for each new item, by "Mark what is new to the repository" in `CLAUDE-TEAM.md`. Write `New to the repo: none` when nothing is new.
+5. **New to the repo** — one `New to the repo:` line for each new item, by the definition in `~/.claude/team-rules/shared/new-to-repo.md`. Write `New to the repo: none` when nothing is new.
