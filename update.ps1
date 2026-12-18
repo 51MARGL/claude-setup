@@ -27,6 +27,8 @@ $lockPath = Join-Path $stateRoot 'update.lock'
 $installStatePath = Join-Path $stateRoot 'install-state.json'
 $localGitTimeoutSeconds = 10
 $mergeTimeoutSeconds = 60
+$hookTimeBudgetMarginSeconds = 15
+$processKillWaitSeconds = 10
 $logRotationBytes = 1MB
 $updateMessage = $null
 $gitPath = $null
@@ -39,9 +41,11 @@ $sensitivePaths = @(
     'claude-home/settings.json',
     'claude-home/CLAUDE-TEAM.md',
     'claude-home/CLAUDE-MAIN.md',
+    'claude-home/CLAUDE-SUBAGENT.md',
     'claude-home/STE.md',
     'mcp/servers.json',
     'claude-home/hooks/main-session-rules.ps1',
+    'claude-home/hooks/subagent-rules.ps1',
     'claude-home/hooks/notify.ps1',
     'claude-home/hooks/codegraph-init.ps1',
     'claude-home/hooks/codegraph-search-guard.ps1',
@@ -303,6 +307,7 @@ function Install-CodeGraph {
         $manualInstallMessage = "CodeGraph failed to install. Run: npm i -g $codeGraphPackage@latest. Then restart Claude Code. See $logPath."
         $secretEnvironmentPatterns = @('ANTHROPIC_*', 'CLAUDE_CODE_*')
 
+        if (-not (Test-StepFitsInHookTime -StepTimeoutSeconds $npmQueryTimeoutSeconds -StepName 'npm prefix')) { return $null }
         try {
             $prefixQuery = Invoke-ProcessWithTimeout -FilePath $npmCommand.Source -ArgumentList @('prefix', '-g') -WorkingDirectory $stateRoot -TimeoutSeconds $npmQueryTimeoutSeconds -RemoveEnvironmentPatterns $secretEnvironmentPatterns
         } catch {
@@ -360,6 +365,15 @@ function Install-CodeGraph {
     }
 }
 
+function Test-StepFitsInHookTime {
+    param([int]$StepTimeoutSeconds, [string]$StepName)
+
+    $secondsLeft = $hookTimeoutSeconds - $hookTimeBudgetMarginSeconds - $runStopwatch.Elapsed.TotalSeconds
+    if ($StepTimeoutSeconds + $processKillWaitSeconds -le $secondsLeft) { return $true }
+    Write-UpdateLog 'INFO' "The $StepName step is deferred to the next session. This run has $([int][Math]::Max(0, $secondsLeft)) s left."
+    return $false
+}
+
 function Update-TeamSetup {
     if (-not (Test-Path -LiteralPath $installStatePath)) {
         Write-UpdateLog 'WARN' "No install state at $installStatePath. Run install.ps1 by hand once."
@@ -414,6 +428,7 @@ function Update-TeamSetup {
 
     $mergeFailed = $false
     $headBeforeMerge = $null
+    if (-not (Test-StepFitsInHookTime -StepTimeoutSeconds $FetchTimeoutSeconds -StepName 'git fetch')) { return }
     $fetch = Invoke-Git @('fetch', 'origin', 'master') -TimeoutSeconds $FetchTimeoutSeconds
     if ($fetch.TimedOut -or $fetch.ExitCode -ne 0) {
         Write-UpdateLog 'WARN' "git fetch failed: $(Get-FailureText $fetch)"
@@ -433,6 +448,7 @@ function Update-TeamSetup {
         if ($headBeforeMergeResult.ExitCode -eq 0) { $headBeforeMerge = $headBeforeMergeResult.Output.Trim() }
         Write-UpdateLog 'INFO' "Incoming commits:`n$($incomingCommits.Output.Trim())"
         $incomingCommitCount = [int]$behind.Output.Trim()
+        if (-not (Test-StepFitsInHookTime -StepTimeoutSeconds $mergeTimeoutSeconds -StepName 'git merge')) { return }
         $merge = Invoke-Git @('merge', '--ff-only', 'origin/master') -TimeoutSeconds $mergeTimeoutSeconds
         if ($merge.TimedOut) {
             Write-UpdateLog 'WARN' "git merge --ff-only failed: $(Get-FailureText $merge)"
@@ -486,12 +502,14 @@ function Update-TeamSetup {
                 $script:changedSensitivePaths = @($mergedPaths.Output -split '\r?\n' | Where-Object { $_ -in $sensitivePaths })
             }
         }
+        if (-not (Test-StepFitsInHookTime -StepTimeoutSeconds $InstallTimeoutSeconds -StepName 'install.ps1')) { return }
         $script:lock.Dispose()
         $installerArguments = @('-NoProfile', '-NonInteractive', '-File', (Join-Path $repoRoot 'install.ps1'), '-UseSavedSwitches')
         $installer = Invoke-ProcessWithTimeout -FilePath ([Environment]::ProcessPath) -TimeoutSeconds $InstallTimeoutSeconds -ArgumentList $installerArguments
         if ($installer.ExitCode -ne 0 -and "$($installer.Output) $($installer.ErrorOutput)" -match 'Another install or update runs') {
             Write-UpdateLog 'INFO' 'Another install runs. Waiting 2 seconds, then running install.ps1 once more.'
             Start-Sleep -Seconds 2
+            if (-not (Test-StepFitsInHookTime -StepTimeoutSeconds $InstallTimeoutSeconds -StepName 'install.ps1 retry')) { return }
             $installer = Invoke-ProcessWithTimeout -FilePath ([Environment]::ProcessPath) -TimeoutSeconds $InstallTimeoutSeconds -ArgumentList $installerArguments
         }
         Write-UpdateLog 'INFO' "install.ps1 output:`n$($installer.Output.Trim())`n$($installer.ErrorOutput.Trim())"

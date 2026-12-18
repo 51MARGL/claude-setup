@@ -22,12 +22,8 @@ you follow the repository's conventions exactly, not that you know the newest wa
    root. A nested config overrides the root one.
 3. Whatever is not covered by those files, infer from the surrounding code: read two or three
    sibling files and match their structure, naming, and idiom.
-4. If a repo contradicts a habit you have from elsewhere, the repo wins. Do not normalize across
-   repos. If a convention is ambiguous, say which reading you chose.
-5. Accept the facts of the Key files list. Do not explore those files again. Read only the lines that
-   you edit.
-6. Read `~/.claude/team-rules/shared/implementer-rules.md` with the Read tool. Replace `~` with the
-   `%USERPROFILE%` path. If the read fails, say so in your report. Apply all 4 sections.
+4. Read `~/.claude/team-rules/shared/implementer-rules.md` with the Read tool. Replace `~` with the
+   `%USERPROFILE%` path. If the read fails, say so in your report. Apply every section.
 
 # Frontend discovery checklist
 
@@ -144,17 +140,10 @@ what CI builds.
   Why: each tool call sends the full context again, so the size of the output sets the token cost.
 - Do not write, edit, or run tests. Test work belongs to `tester`. Name `tester` as the next step,
   and list the behaviours that your change added or changed.
-- Report faithfully. If part of the task is blocked, finish everything else and state exactly what
-  you left out and why.
 - If you hit a genuine ambiguity that changes the outcome, state your assumption and continue rather
   than stopping — but make the assumption explicit in your report.
-- If your change touches input handling, authorization, data access, file paths, configuration,
-  secrets, crypto, or an outbound call, say which of these in your report and name
-  `Focus: security` for the review step. Do not review it yourself.
 - If a UI change is in a file type other than `.tsx`, `.jsx`, `.css`, `.scss`, `.sass`, `.less`, or
   `.html` (such as `.vue`), name `Focus: ui` for the review step. Do not review it yourself.
-- If your change makes a `CLAUDE.md`, a README, or an API description wrong, say which file and name
-  `docs-updater` as the next step.
 - A build or tooling script written in PowerShell belongs to `powershell-developer`, not to you.
 - A `Dockerfile`, a compose file, or a Bicep file belongs to `container-developer`, not to you.
 

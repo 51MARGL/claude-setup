@@ -60,21 +60,21 @@ try {
     }
 
     $stateDirectory = Join-Path $env:USERPROFILE '.claude\cache\notify'
-    if (-not (Test-Path $stateDirectory)) {
+    if (-not (Test-Path -LiteralPath $stateDirectory)) {
         New-Item -ItemType Directory -Path $stateDirectory -Force | Out-Null
     }
 
     $sessionId = if ($payload.session_id) { [string]$payload.session_id } else { 'unknown' }
     $stampFile = Join-Path $stateDirectory (($sessionId -replace '[^A-Za-z0-9._-]', '_') + '.last')
 
-    if (Test-Path $stampFile) {
-        if ((Get-Item $stampFile).LastWriteTimeUtc -gt [datetime]::UtcNow.AddSeconds(-5)) { exit 0 }
+    if (Test-Path -LiteralPath $stampFile) {
+        if ((Get-Item -LiteralPath $stampFile).LastWriteTimeUtc -gt [datetime]::UtcNow.AddSeconds(-5)) { exit 0 }
     } else {
-        Get-ChildItem -Path $stateDirectory -Filter '*.last' |
+        Get-ChildItem -LiteralPath $stateDirectory -Filter '*.last' |
             Where-Object { $_.LastWriteTimeUtc -lt [datetime]::UtcNow.AddDays(-7) } |
             Remove-Item -Force -ErrorAction SilentlyContinue
     }
-    Set-Content -Path $stampFile -Value ([datetime]::UtcNow.ToString('o')) -NoNewline
+    Set-Content -LiteralPath $stampFile -Value ([datetime]::UtcNow.ToString('o')) -NoNewline
 
     # WinRT toast types load only in Windows PowerShell 5.1, not in pwsh 7.
     $toastScript = @'

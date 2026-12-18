@@ -1,10 +1,10 @@
 # Implementer rules
 
-These rules hold for the agents that edit files. Each agent reads this file at a start step.
+These rules hold for each agent or session that creates, edits, or deletes a file.
+
+A file in the scratchpad directory needs no line-ending step and no self-check.
 
 ## Edit and delete
-
-This section applies to all 7 agents.
 
 - Edit an existing file only with the Edit tool. Never write a node, python, or sed script that
   edits a file. Never use `sed -i`. Why: `sed -i` in Git Bash on Windows changes CRLF to LF.
@@ -17,25 +17,49 @@ This section applies to all 7 agents.
 
 ## Line endings
 
-This section applies to all 7 agents.
+- The Edit tool keeps the line endings of an existing file.
+- Before you write a new file with the Write tool, read `.gitattributes` once. When it sets `eol` or
+  `text=auto` for the file type, do nothing. Git sets the line endings.
+- Otherwise, give the new file the line endings of the other files of the same type in its folder.
+  Check `end_of_line` in `.editorconfig` too. Right after the Write call, convert the new file once.
+  Use a `pwsh` command that reads and writes the whole file. Never use `sed -i`.
+- Never convert a `.sh` file to CRLF. Never convert a `.cmd` or `.bat` file to LF.
 
-- Line endings: the repository decides. Read `.gitattributes` and `.editorconfig` once, at the start.
-  - When `.gitattributes` sets `eol` or `text=auto` for the file type, git sets the line endings at
-    commit and at checkout. Do not check or convert them.
-  - Otherwise, keep the line endings of the file. The Edit tool keeps them.
-  - A new file gets the line endings of the other files in its folder. Convert a new file once, right
-    after the Write call, with one command.
-  - Check the line endings once, at the end of your work, with `git ls-files --eol -c -o --exclude-standard <files>`. Never
-    check them after each edit. Never use `grep -c $'\r$'`, `file`, `od`, `sed`, or a script to check
-    or fix them.
+Why: the Write tool writes LF. In a repo with `core.autocrlf=false` and no `.gitattributes`, the diff
+then has mixed line endings.
+
+## Shared working rules
+
+- If a repo contradicts a habit you have from elsewhere, the repo wins. Do not normalize across
+  repos. If a convention is ambiguous, say which reading you chose.
+- Accept the facts of the Key files list. Do not explore those files again. Read only the lines that
+  you edit.
+- Report faithfully. If part of the task is blocked, finish everything else and state what you left
+  out and why.
+- If your change touches input handling, authorization, data access, file paths, configuration,
+  secrets, crypto, or an outbound call, do these steps:
+  - Say which of these in your report.
+  - Name `Focus: security` for the review step.
+  - Do not review it yourself.
+- If your change adds or edits a database migration, a schema change, or SQL, do these steps:
+  - Say so in your report.
+  - Name `Focus: migration` for the review step.
+  - Do not review it yourself.
+- If your change makes a `CLAUDE.md`, a README, or an API description wrong, and the task does not
+  ask you to update documentation, do these steps:
+  - Say which file in your report.
+  - Name `docs-updater` as the next step.
 
 ## Follow the sibling pattern
 
-This section applies to the 4 code developers.
+Before you add one of these items, do the steps below:
 
-Before you add a DI registration, a config access, a clock or time source, a wrapper, a helper, a
-function, a service, a state pattern, a parameter, a resource, or a shared module, find how the
-nearest sibling does the same thing. Then do one of these:
+- A DI registration, a config access, or a clock or time source.
+- A wrapper, a helper, a function, or a service.
+- A state pattern, a parameter, a resource, or a shared module.
+- A section, a rule, or a table row.
+
+Find how the nearest sibling does the same thing. Then do one of these:
 
 - Copy the sibling pattern. This is the default.
 - Use a different pattern, such as a shared helper for a check that the sibling writes inline, when
@@ -50,9 +74,8 @@ file you changed, and the reason.
 
 ## Self-check before you report
 
-This section applies to the 4 code developers. `markdown-developer` uses its own list.
-
-Read your own `git diff` once. Skip an item that names a stack you did not change. Then check each item that applies to the stack. Fix what you find.
+Read your own `git diff` once. Skip an item that does not apply to your change.
+Then check each item that applies. Fix what you find.
 
 1. The change follows the sibling pattern.
 2. The change touches only files in the task scope.

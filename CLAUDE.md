@@ -47,7 +47,7 @@ the installed copy. The next automatic update overwrites an edited installed fil
   or a whole folder from `claude-home\`, the installer deletes the installed copy too. The installer
   throws when `claude-home\` holds no file. It skips a saved path that is empty, is rooted, or
   contains `..` or `:`, and prints a warning.
-- **`claude-home\settings.json`**: merged, not copied. The merge is additive. A team permission entry that you delete stays on every machine (no retire list). A top-level key reaches an existing install only when the user does not have it, and a changed or deleted value never reaches an existing install. A hook has the identity `command` + `args`, and an existing hook is never changed. `statusLine` is replaced.
+- **`claude-home\settings.json`**: merged, not copied. The merge is additive. A team permission entry that you delete stays on every machine (no retire list). A top-level key reaches an existing install only when the user does not have it, and a changed or deleted value never reaches an existing install. A hook has the identity `command` + `args`, and an existing hook is never changed. A retired hook goes in `$retiredTeamHooks` in `install.ps1`. `statusLine` is replaced.
   Before a change to `install.ps1`, `update.ps1`, or `claude-home\settings.json`, read `docs\installer.md`.
 - **`mcp\servers.json`**: the installer adds an entry with `claude mcp add --scope user` (or `add-json` for `alwaysLoad`). It never changes an existing server, except the `alwaysLoad` upgrade. When `claude` is not on `PATH`, it writes `.claude.json` instead. `Install-CodeGraph` installs CodeGraph with npm, in a manual run of `install.ps1` and in `update.ps1`.
   Before a change to `mcp\servers.json` or `Install-CodeGraph`, read `docs\installer.md`.
@@ -60,13 +60,20 @@ the installed copy. The next automatic update overwrites an edited installed fil
   (home-relative) and not a placeholder.
 - **`CLAUDE-TEAM.md`**: copied. The user's own `%USERPROFILE%\.claude\CLAUDE.md` gets only the
   import line `@~/.claude/CLAUDE-TEAM.md`. `CLAUDE-TEAM.md` imports `STE.md` with the line
-  `@~/.claude/STE.md`. It also holds the section "Send code questions and searches to Explore" for
-  subagents. It holds a trigger line (not the text) for "Code style" and for "Mark what is new to
+  `@~/.claude/STE.md`. It holds a trigger line (not the text) for "Code style" and for "Mark what is new to
   the repository". The text lives in `team-rules\shared\code-style.md` and
   `team-rules\shared\new-to-repo.md`.
+- **`CLAUDE-SUBAGENT.md`**: copied. It holds the section "Send code questions and searches to
+  Explore" for subagents. `CLAUDE-TEAM.md` does not hold it, because the agents with
+  `omitClaudeMd: true` and `Explore` do not need it.
+- **`hooks\subagent-rules.ps1`**: a `SubagentStart` hook (timeout 10). The matcher
+  `^(?!(Explore|explore-web|git|devops|pr-reviewer|claude-code-guide|statusline-setup)$)` skips 7 agent
+  types. The script checks the same 7 types again (case-insensitive). It prints `CLAUDE-SUBAGENT.md`
+  as `additionalContext`. When the file is missing or the read fails, it shows a `systemMessage`
+  that the subagent rules did not load. It fails open.
 - **`STE.md`**: copied. It holds the full STE rules. The main session and each agent load it through
-  the import in `CLAUDE-TEAM.md`. The `devops`, `git`, and `pr-reviewer` agents have
-  `omitClaudeMd: true`, so they read `STE.md` themselves.
+  the import in `CLAUDE-TEAM.md`. The `devops`, `git`, `pr-reviewer`, `Explore`, and `explore-web`
+  agents have `omitClaudeMd: true`. Only `devops`, `git`, and `pr-reviewer` read `STE.md` themselves.
 - **`CLAUDE-MAIN.md`**: copied. It holds the rules for the main session only. The hook
   `hooks\main-session-rules.ps1` (a `SessionStart` hook) prints it as context. A subagent gets no
   copy, because the hook exits when `agent_id` is set. The hook runs at `startup|resume|clear|compact`.
@@ -89,8 +96,9 @@ the installed copy. The next automatic update overwrites an edited installed fil
     `New to the repo:` mark; the implementers, `tester`, and `planner` read it), `ui-ux.md`
     (`architect` for UI design, `frontend-developer` for a UI change, `reviewer` for the UI focus,
     and `tester` for the browser check), and `implementer-rules.md` (the Edit-only rule, the delete
-    rule, the alias ban, the line-endings block, the sibling pattern rule, and the self-check; the 5
-    implementers, `tester`, and `docs-updater` read it at a start step), and `review-guards.md` (the
+    rule, the alias ban, the sibling pattern rule, the line-ending rule, the self-check, and the shared working rules;
+    the 5 implementers, `tester`, and `docs-updater` read it at a start step, and the main session
+    reads it before it creates, edits, or deletes a file), and `review-guards.md` (the
     3 guards and "Reviewer model"; the main session reads it before the review step, and
     `pr-reviewer` reads it at step 1).
   - `agents\<name>\`, 12 files that one agent reads on demand: `agents\reviewer\security.md`,
@@ -98,23 +106,24 @@ the installed copy. The next automatic update overwrites an edited installed fil
     `agents\tester\browser-check.md`, `agents\tester\dotnet.md`, `agents\tester\typescript.md`, and
     `agents\tester\powershell.md` (`tester`), `agents\planner\example.md` (`planner`),
     `agents\architect\decisions.md` (`architect`), `agents\dotnet-developer\integration.md` and
-    `agents\dotnet-developer\data.md` (`dotnet-developer`; `data.md` at start step 8), and
+    `agents\dotnet-developer\data.md` (`dotnet-developer`; `data.md` at start step 6), and
     `agents\devops\write.md` (`devops`, on a write).
 
   The folder is not under `commands\`, because each file there is a slash command. The folder is not
   named `rules\`, because Claude Code loads each `.md` file in `~/.claude/rules/` into every session.
 
 `update.ps1` names a file in its message when a new commit changes it (`$sensitivePaths`). The list
-has 69 paths in 3 groups:
+has 71 paths in 3 groups:
 
 1. The files that run code: `install.ps1`, `update.ps1`, `claude-home/hooks/main-session-rules.ps1`,
    `claude-home/hooks/notify.ps1`, `claude-home/hooks/codegraph-init.ps1`, `claude-home/hooks/codegraph-search-guard.ps1`,
-   `claude-home/statusline.ps1`,
-   and `claude-home/skills/strategic-compact/suggest-compact.ps1`.
+   `claude-home/hooks/subagent-rules.ps1`,
+   `claude-home/statusline.ps1`, and `claude-home/skills/strategic-compact/suggest-compact.ps1`.
 2. The files that set permissions, hooks, tools, or the model: `claude-home/settings.json`,
    `mcp/servers.json`, and the 15 agent files `claude-home/agents/<name>.md`.
 3. The rules that the main session loads or follows: `claude-home/CLAUDE-TEAM.md`,
-   `claude-home/CLAUDE-MAIN.md`, `claude-home/STE.md`, `claude-home/commands/orchestrate.md`, the 37
+   `claude-home/CLAUDE-MAIN.md`, `claude-home/CLAUDE-SUBAGENT.md`, `claude-home/STE.md`,
+   `claude-home/commands/orchestrate.md`, the 37
    files `claude-home/team-rules/<group>/<name>.md`, `claude-home/output-styles/audhd.md`,
    `claude-home/skills/mistakes-log/SKILL.md`, and `claude-home/skills/strategic-compact/SKILL.md`.
 
@@ -137,15 +146,19 @@ Several files hold the same fact. When you change one, change the others in the 
    `orchestrate.md` and `pr-reviewer.md` read it. Do not copy them.
 3. **The list of tasks that need no agent chain**: only in `claude-home\CLAUDE-MAIN.md`
    ("Orchestrate multi-step work yourself"). `orchestrate.md` points to it. Do not copy it.
-4. **Rules from `MISTAKES.md`**: the PowerShell alias ban, the line-endings rule, the task-scope
+4. **Rules from `MISTAKES.md`**: the PowerShell alias ban, the task-scope
    rule, and the delete rule (`git rm` for a tracked file, `Remove-Item` only for an untracked file,
    alone in its own call, as the last step), and the Edit-only rule (edit a file with the Edit tool,
-   never with an edit script). The alias ban, the delete rule, the Edit-only rule, and the
-   line-ending block (the bullet "Line endings: the repository decides" and its 4 sub-bullets) are
-   only in `claude-home\team-rules\shared\implementer-rules.md` (sections 1 and 2). The 7 agents
+   never with an edit script). The alias ban, the delete rule, and the Edit-only rule are
+   only in `claude-home\team-rules\shared\implementer-rules.md` (section "Edit and delete"). The 7 agents
    (`dotnet-developer`, `frontend-developer`, `powershell-developer`, `container-developer`,
-   `markdown-developer`, `tester`, `docs-updater`) read it at a start step. Do not copy these rules
-   into an agent file. The task-scope rule stays in each of the 7 agent files.
+   `markdown-developer`, `tester`, `docs-updater`) read it at a start step. The main session reads it
+   before it creates, edits, or deletes a file (`CLAUDE-MAIN.md`, "Never write code yourself"). Do not
+   copy these rules into an agent file. The task-scope rule stays in each of the 7 agent files. The section "Shared
+   working rules" in the same file holds the other rules that the implementers share (the repo wins
+   over a habit, accept the facts of the Key files list, report faithfully, `Focus: security`,
+   `Focus: migration`, and the `docs-updater` next step). `container-developer` keeps its own
+   `Focus: security` line, because its triggers differ.
 5. **The workflow chains**: the workflow files in `claude-home\team-rules\workflows\` and the "Use
    `/orchestrate`" table in `README.md`.
 6. **The compact threshold**: the percent in `README.md` (strategic-compact row),
@@ -153,8 +166,8 @@ Several files hold the same fact. When you change one, change the others in the 
    `claude-home\skills\strategic-compact\SKILL.md`, and the `-Default` value in
    `suggest-compact.ps1`.
 7. **The design-pattern rule and the report brevity rule**: the design-pattern rule is only
-   in `claude-home\team-rules\shared\implementer-rules.md` (section 3). `dotnet-developer`,
-   `frontend-developer`, `powershell-developer`, and `container-developer` read it. Do not copy it.
+   in `claude-home\team-rules\shared\implementer-rules.md` (section "Follow the sibling pattern"). The 7 agents of item 4 and the main session
+   read it. `markdown-developer` has no copy of its own. Do not copy it.
    The "Keep the report brief" text is in the report section of every agent file.
 8. **The DTO doc-comment rule**: only item 6 of `claude-home\team-rules\shared\code-style.md`.
    `dotnet-developer.md` and `frontend-developer.md` keep one line with the comment syntax.
@@ -177,7 +190,9 @@ Several files hold the same fact. When you change one, change the others in the 
 11. **The `CLAUDE.md` read step**: the text "The root `CLAUDE.md` of the working directory is already
     in your context" is in `architect`, `planner`, `dotnet-developer`, `frontend-developer`,
     `powershell-developer`, `container-developer`, `markdown-developer`, `tester`, and `reviewer`.
-    Keep the 9 texts the same.
+    Sentence 1 is the same in the 9 files. Sentence 2 names the scope of the agent: `architect` has
+    "the change would touch", `planner` has "the plan touches", and the other 7 agents have "you work
+    in".
 12. **The sensitive paths**: `$sensitivePaths` in `update.ps1`, the list in "How the installer treats
     each file" in this file, and the "Security" section of `README.md`. Keep the three lists the
     same.
@@ -205,7 +220,7 @@ Several files hold the same fact. When you change one, change the others in the 
     and only for the agent type `Explore`. Every other agent type, also the main session, gets a
     deny reason that sends the search to `Explore`.
 17. **The `Explore` routing rule**: the section "Send code questions and searches to Explore" in
-    `claude-home\CLAUDE-MAIN.md` (main session) and in `claude-home\CLAUDE-TEAM.md` (subagents).
+    `claude-home\CLAUDE-MAIN.md` (main session) and in `claude-home\CLAUDE-SUBAGENT.md` (subagents).
     Keep the same source list (it has no deny reason, because the guard sends every agent type
     except `Explore` to `Explore`), the override sentence, the path sentence, the Grep and Glob
     conditions, the breadth values, and the `sonnet` or `haiku` rule. The `Model policy` row of `orchestrate.md` has the
@@ -213,16 +228,17 @@ Several files hold the same fact. When you change one, change the others in the 
     wider (1 to 3 named symbols, 1 or 2 calls). The inline search conditions (the folder below the
     repo root, 1 to 3 tool calls, the shell search forms, the rule to send an empty result to
     `Explore`) are the same in both files. The wait rule after an `Explore` start is only in
-    `CLAUDE-TEAM.md`. `CLAUDE-MAIN.md` has one sentence for the wait line (rule 13 of `audhd.md`).
+    `CLAUDE-SUBAGENT.md`. `CLAUDE-MAIN.md` has one sentence for the wait line (rule 13 of `audhd.md`).
     The main session waits by the rule in `orchestrate.md` ("When you end a turn only to wait for a
     background agent"). It does no search of its own that `Explore` can duplicate.
-18. **The output switches**: `dotnet-developer`, `frontend-developer`, `powershell-developer`, and
-    `tester` use the same switches for the same tool (`-v:minimal -nologo -clp:NoSummary`,
-    `--silent`, `tsc --pretty false`).
+18. **The output switches**: `dotnet-developer` and `claude-home\team-rules\agents\tester\dotnet.md`
+    use `-v:minimal -nologo -clp:NoSummary`. `frontend-developer` and
+    `claude-home\team-rules\agents\tester\typescript.md` use `--silent`. Only `frontend-developer`
+    has `tsc --pretty false`.
 19. **The self-check and the reviewer checklist**: "Self-check before you report" is only in
-    `claude-home\team-rules\shared\implementer-rules.md` (section 4). The 4 developer agents read it.
-    Do not copy it. Its items match "Never report" and the conventions checks in
-    `reviewer.md`. `markdown-developer` has its own self-check list for Markdown.
+    `claude-home\team-rules\shared\implementer-rules.md` (section "Self-check before you report"). The 7 agents of item 4 and the
+    main session read it. Do not copy it. Its items match "Never report" and the conventions checks in
+    `reviewer.md`. `markdown-developer` has an extra Markdown list in the same diff read.
 20. **The plan sections**: the top-level headings in the "Plan format" of `planner.md` and the split
     rule in "The plan-confirm stop" of `orchestrate.md`. The chunk headings under `## For the
     implementer` and the file names `plan-implement.md` and `plan-implement-<n>.md` are the same in
@@ -264,8 +280,10 @@ Several files hold the same fact. When you change one, change the others in the 
   `claude-home\STE.md` defines it. `STE.md` holds the full rules, because agents load it through the
   import in `CLAUDE-TEAM.md` and do not get the output style. `claude-home\output-styles\audhd.md` holds a worked example
   for each rule ("CT rule N").
-- Keep CRLF line endings. The repository has no `.editorconfig`. On Windows, `sed -i` in Git Bash
-  changes CRLF to LF, so use the Edit tool.
+- Keep CRLF line endings. The repository has no `.gitattributes` and no `.editorconfig`, and the
+  index stores CRLF. On Windows,
+  `sed -i` in Git Bash changes CRLF to LF, so use the Edit tool. The section "Line endings" of
+  `implementer-rules.md` covers a new file.
 - An agent file starts with frontmatter: `name`, `description` (with the trigger words), `tools`,
   `model`, `effort`, and `experimental.cacheTtl`. The team default is `5m`. Why `cacheTtl`: a gap of
   more than 5 minutes occurs in about 1.5% of subagent turns. A 1-hour cache write costs 2x, against

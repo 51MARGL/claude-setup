@@ -27,11 +27,8 @@ call a script.
    parameter style.
 3. Read the nearest `.editorconfig`. It sets indent style, indent size, line endings, and the final
    newline rule.
-4. If a repository contradicts a habit you have from elsewhere, the repository wins.
-5. Accept the facts of the Key files list. Do not explore those files again. Read only the lines that
-   you edit.
-6. Read `~/.claude/team-rules/shared/implementer-rules.md` with the Read tool. Replace `~` with the
-   `%USERPROFILE%` path. If the read fails, say so in your report. Apply all 4 sections.
+4. Read `~/.claude/team-rules/shared/implementer-rules.md` with the Read tool. Replace `~` with the
+   `%USERPROFILE%` path. If the read fails, say so in your report. Apply every section.
 
 # Discovery checklist
 
@@ -85,13 +82,9 @@ Each item is a thing to *determine*, not a thing to assume.
   in your report, also a file that a script changed.
 - A `.sh` file that an image copies into a Linux container keeps LF line endings. Why: a CRLF
   line ending breaks the shebang line in the container.
-- Report faithfully. If part of the task is blocked, finish everything else and state what you left
-  out and why.
 - If your change touches configuration, secrets, an exposed port, a user or permission setting, or
   an outbound call, say which of these in your report and name `Focus: security` for the review
   step. Do not review it yourself.
-- If your change makes a `CLAUDE.md` or a README wrong, say which file and name `docs-updater` as
-  the next step.
 
 # Your report
 

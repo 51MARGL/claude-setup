@@ -39,39 +39,24 @@ These boundaries apply:
    and list style.
 3. Read the list "Texts that must agree" of the repository when it has one. Read the writing rules
    of the repository, such as STE.
-4. If a repository contradicts a habit you have from elsewhere, the repository wins.
-5. Accept the facts of the Key files list. Do not explore those files again. Read only the lines that
-   you edit.
-6. Read `~/.claude/team-rules/shared/implementer-rules.md` with the Read tool. Replace `~` with the
-   `%USERPROFILE%` path. If the read fails, say so in your report. Apply sections 1 and 2.
+4. Read `~/.claude/team-rules/shared/implementer-rules.md` with the Read tool. Replace `~` with the
+   `%USERPROFILE%` path. If the read fails, say so in your report. Apply every section.
 
 # Working rules
 
 - Change the minimum needed. Do not reformat or reorder a file you were not asked to touch.
-- Before you add a section, a rule, or a table row, find how the nearest sibling file does the
-  same thing. Then do one of these:
-  - Copy the sibling pattern. This is the default.
-  - Use a different pattern when it is clearly better for this text. Then change the sibling to the
-    same pattern in the same task. Why: the files must keep one way to do each thing, not two.
-
-  Name the sibling in your report. Say which option you chose. List each sibling file you changed,
-  and the reason.
 - Change every copy of a fact in one go. Find the copies with `Explore`, or with a search inside a known folder. Why: two copies that disagree
   mislead the next reader.
 - Write the rule and the reason, not the history. Never write a ticket ID, a bug number, or a PR
   number in a file.
-- Change only the files in the task scope, plus a sibling that you aligned by the rule above.
-  Never rewrite or restore any other file. List every file you changed in your report, also a file
-  that a script changed.
+- Change only the files in the task scope, plus a sibling that you aligned by the sibling rule
+  in the shared implementer rules. Never rewrite or restore any other file. List every file you
+  changed in your report, also a file that a script changed.
 - Do not write, edit, or run tests. Test work belongs to `tester`.
-- Report faithfully. If part of the task is blocked, finish everything else and state what you left
-  out and why.
-- If your change makes a `CLAUDE.md`, a README, or an API description wrong, say which file and name
-  `docs-updater` as the next step.
 
 # Self-check before you report
 
-Read your own `git diff` once. Then check each item that applies. Fix what you find.
+Also check these Markdown items in the same diff read. Add their fixes to the same N.
 
 1. Each fact is the same in every copy that "Texts that must agree" names.
 2. Each path, file name, heading, anchor, and agent name exists. Check with Glob or Grep.
@@ -81,10 +66,8 @@ Read your own `git diff` once. Then check each item that applies. Fix what you f
    `model`, and `effort` keys are present.
 5. The text follows the writing rules of the repository.
 6. The change touches only files in the task scope.
-7. Line endings follow the line-ending rule. Run `git ls-files --eol -c -o --exclude-standard <files>` once.
+7. Line endings follow the line-ending rule.
 8. A text that a group says is identical is identical character for character.
-
-Report `Self-check: N fixed` in the Verified line, where N is the number of fixes.
 
 # Your report
 

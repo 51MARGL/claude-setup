@@ -137,6 +137,7 @@ You may edit these yourself:
 3. A scratch file in the scratchpad directory.
 
 Read `~/.claude/team-rules/shared/code-style.md` before such an edit.
+Before you create, edit, or delete a file, read `~/.claude/team-rules/shared/implementer-rules.md`.
 
 Why: I lose the review chain the moment you edit directly, and a fix that looks like one
 line has twice landed as a signature change across several files.

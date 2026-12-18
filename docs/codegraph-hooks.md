@@ -25,7 +25,11 @@
     call, it reads `git -C` only in the `worktree add` segment. It skips UNC paths. It deletes
     `.failed` and `.pending` markers older than 30 days. The `SessionStart` behaviour is the same.
 - **`hooks\codegraph-search-guard.ps1`**: one script with the mode `pre` or `post`.
-  - `pre`: a synchronous `PreToolUse` hook (matcher `Grep|Glob|Bash|PowerShell`, timeout 10). It denies a
+  - `pre`: a synchronous `PreToolUse` hook (timeout 10). It has 3 matcher groups: `Grep|Glob` with
+    no `if`, `Bash` with 13 handlers, and `PowerShell` with 14 handlers. Each `Bash` and `PowerShell`
+    handler has an `if` rule for one search form, such as `Bash(rg *)`, and a rule tag as the last
+    argument. The script gets the tag in the param `$Rule` and writes it in the deny log line as
+    `(rule <tag>)`. It denies a
     code search when all of these are true: the call is a search (the Grep tool, or a shell segment
     that starts with `grep`, `egrep`, `fgrep`, `rg`, `findstr`, `Select-String`, `sls`, `git grep`,
     `xargs grep`, `sed` with a regex address, or `Select-String` after `Get-ChildItem`, `gci`, `dir`, or `ls`) and the filter is
@@ -125,7 +129,7 @@
     to call `codegraph_explore` and then repeat the search. A symbol deny gives the blocked symbol
     names to `Explore`. Why: a call to `codegraph_explore` by an agent that is not `Explore` filled
     its context with source, and then the agent ran the same search.
-  - Accepted cost: the rule in "Send code questions and searches to Explore" tells a subagent not to
+  - Accepted cost: the rule in "Send code questions and searches to Explore" (in `CLAUDE-SUBAGENT.md`) tells a subagent not to
     call `codegraph_explore` only to open the gate. In a subagent, a closed gate can still deny the
     first inline code search once (Grep, Glob, or a shell search).
   - File-name search rules: `find` counts its `-name`, `-iname`, `-path`, `-ipath`, `-wholename`, and
@@ -150,7 +154,8 @@
     for the shape of a name, so a symbol in a pattern with regex syntax is not found, and a
     camelCase word that is not a symbol is blocked. The no-code folder check counts a folder as code
     after 5,000 files or 300 ms. The file-list and shell-operand exceptions need a file that exists
-    now. A name that does not exist yet is searched as usual. The deny count is not atomic. Each Grep, Glob, Bash, and PowerShell
-    call starts `pwsh` once (about 1 s), also for a command that is not a search. A search that
+    now. A name that does not exist yet is searched as usual. The deny count is not atomic. Each Grep and Glob call, and each
+    Bash or PowerShell call that matches a search form in an `if` rule, starts `pwsh` once (about 1 s).
+    A command that matches no `if` rule starts no `pwsh`. A search that
     reaches an index costs about 2 s more, because the status call starts node. A repo path with a
     space or one of the characters in "Index check" gets no guard. The hook has no opt-out.
