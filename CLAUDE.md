@@ -280,9 +280,9 @@ Several files hold the same fact. When you change one, change the others in the 
   `claude-home\STE.md` defines it. `STE.md` holds the full rules, because agents load it through the
   import in `CLAUDE-TEAM.md` and do not get the output style. `claude-home\output-styles\audhd.md` holds a worked example
   for each rule ("CT rule N").
-- Keep CRLF line endings. The repository has no `.gitattributes` and no `.editorconfig`, and the
-  index stores CRLF. On Windows,
-  `sed -i` in Git Bash changes CRLF to LF, so use the Edit tool. The section "Line endings" of
+- Keep CRLF line endings. `.gitattributes` sets `* text=auto eol=crlf`, so a checkout gives CRLF and
+  the index holds LF. The repository has no `.editorconfig`. On Windows, `sed -i` in Git Bash
+  changes CRLF to LF, so use the Edit tool. The section "Line endings" of
   `implementer-rules.md` covers a new file.
 - An agent file starts with frontmatter: `name`, `description` (with the trigger words), `tools`,
   `model`, `effort`, and `experimental.cacheTtl`. The team default is `5m`. Why `cacheTtl`: a gap of
