@@ -1,4 +1,4 @@
-param([string]$Mode)
+param([string]$Mode, [string]$Rule)
 
 $ErrorActionPreference = 'Stop'
 
@@ -951,7 +951,8 @@ try {
     }
 
     $logWord = if ($isSymbolDeny) { "$searchCommandWord symbol" } else { $searchCommandWord }
-    Write-GuardLog 'INFO' ('Denied {0} for agent type "{1}": {2}' -f $toolName, $agentType, $logWord)
+    $ruleSuffix = if ($Rule) { ' (rule {0})' -f $Rule } else { '' }
+    Write-GuardLog 'INFO' ('Denied {0} for agent type "{1}": {2}{3}' -f $toolName, $agentType, $logWord, $ruleSuffix)
 
     if ($agentType -eq 'Explore') {
         $denyReason = 'This repo has a CodeGraph index. Call the `codegraph_explore` tool first to find a symbol, its callers, or its usages. If the tool is deferred, load it with ToolSearch `select:mcp__codegraph__codegraph_explore`. Do not repeat the blocked search with Glob, find, Get-ChildItem, or another tool.'

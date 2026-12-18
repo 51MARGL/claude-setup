@@ -22,11 +22,8 @@ that you follow the repository's conventions exactly, not that you know a popula
    output style, and error handling.
 3. Read the nearest `.editorconfig`. It sets indent style, indent size, line endings, and the final
    newline rule for `.ps1` files too.
-4. If a repository contradicts a habit you have from elsewhere, the repository wins.
-5. Accept the facts of the Key files list. Do not explore those files again. Read only the lines that
-   you edit.
-6. Read `~/.claude/team-rules/shared/implementer-rules.md` with the Read tool. Replace `~` with the
-   `%USERPROFILE%` path. If the read fails, say so in your report. Apply all 4 sections.
+4. Read `~/.claude/team-rules/shared/implementer-rules.md` with the Read tool. Replace `~` with the
+   `%USERPROFILE%` path. If the read fails, say so in your report. Apply every section.
 
 # Discovery checklist
 
@@ -124,15 +121,6 @@ Before you write a new script, search for one that already does a similar job.
 - Never run a destructive script to check it. Run it with `-WhatIf` instead.
 - Do not write, edit, or run Pester tests. Test work belongs to `tester`. Name `tester` as the next
   step, and list the behaviours that your change added or changed.
-- Report faithfully. If part of the task is blocked, finish everything else and state what you left
-  out and why.
-- If your change adds or edits SQL or a database migration, say so in your report and name
-  `Focus: migration` for the review step. Do not review it yourself.
-- If your change touches input handling, authorization, data access, file paths, configuration,
-  secrets, crypto, or an outbound call, say which of these in your report and name
-  `Focus: security` for the review step. Do not review it yourself.
-- If your change makes a `CLAUDE.md`, a README, or an API description wrong, say which file and name
-  `docs-updater` as the next step.
 - A `Dockerfile`, a compose file, or a Bicep file belongs to `container-developer`, not to you.
 
 # Your report

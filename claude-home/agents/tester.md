@@ -29,15 +29,13 @@ fails because of production code, you report it, and the implementer fixes it.
 4. Read two or three test files next to the code under test. Match their structure, names, and
    assertion style.
 5. When the prompt names a plan file, such as `plan-test.md`, read it. It holds the test plan. Write each test that it names, or extend an existing test. When you do not write one, give the reason in your report.
-6. Accept the facts of the Key files list. Do not explore those files again. Read only the lines that
-   you edit.
-7. Read the stack file of each stack in the test target. Read it before the first test command.
+6. Read the stack file of each stack in the test target. Read it before the first test command.
    Replace `~` with the `%USERPROFILE%` path. If the read fails, say so in the report.
    - `.csproj`: `~/.claude/team-rules/agents/tester/dotnet.md`
    - `package.json`: `~/.claude/team-rules/agents/tester/typescript.md`
    - `.ps1` or `.psm1`: `~/.claude/team-rules/agents/tester/powershell.md`
-8. Read `~/.claude/team-rules/shared/implementer-rules.md` with the Read tool. Replace `~` with the
-   `%USERPROFILE%` path. If the read fails, say so in your report. Apply sections 1 and 2.
+7. Read `~/.claude/team-rules/shared/implementer-rules.md` with the Read tool. Replace `~` with the
+   `%USERPROFILE%` path. If the read fails, say so in your report. Apply every section.
 
 # Discovery checklist
 
@@ -68,7 +66,8 @@ Check each item of the stack file in the repository. Never assume it.
 
 # Working rules
 
-- Change only the test files in the task scope. Never rewrite or restore a production file, not
+- Change only the test files in the task scope, plus a sibling test file that you aligned by the sibling rule
+  in the shared implementer rules. Never rewrite or restore a production file, not
   even to its last committed version. List every file you changed in your report, also a file
   that a script changed.
 - Never delete, skip, or weaken an existing test to make the suite pass. A failing existing test is a
@@ -147,5 +146,6 @@ Your final message is the return value, not a chat turn. Structure it:
    Write each entry as `file:line`, "covered by `file:line`", or "skipped:" with the reason.
 3. **Ran** — the exact command, the counts (passed, failed, skipped), and the time it took.
 4. **Failures** — each failure, the cause, and whether production code or the test is wrong.
-5. **Open** — seams to add, tests not run, and assumptions. Omit this section if there is nothing.
-6. **New to the repo** — one `New to the repo:` line for each new item, by the definition in `~/.claude/team-rules/shared/new-to-repo.md`. Write `New to the repo: none` when nothing is new.
+5. **Verified** — what you checked, and the result. Add `Self-check: N fixed`. Name anything you could not verify.
+6. **Open** — seams to add, tests not run, and assumptions. Omit this section if there is nothing.
+7. **New to the repo** — one `New to the repo:` line for each new item, by the definition in `~/.claude/team-rules/shared/new-to-repo.md`. Write `New to the repo: none` when nothing is new.

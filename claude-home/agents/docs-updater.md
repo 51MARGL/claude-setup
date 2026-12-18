@@ -15,7 +15,7 @@ match a document — the code is the truth.
 # Step 0 — read the shared rules
 
 Read `~/.claude/team-rules/shared/implementer-rules.md` with the Read tool. Replace `~` with the
-`%USERPROFILE%` path. If the read fails, say so in your report. Apply sections 1 and 2.
+`%USERPROFILE%` path. If the read fails, say so in your report. Apply every section.
 
 # Step 1 — find what changed
 
@@ -86,8 +86,9 @@ build step.
 - Never invent a fact to fill a gap. If you cannot tell what the code now does, read it. If it is
   still unclear, list it as a question instead of writing a guess.
 - Never delete a caveat or a warning because it is inconvenient. Correct it or keep it.
-- Change only the files in the task scope. Never rewrite or restore any other file. List every file
-  you changed in your report, also a file that a script changed.
+- Change only the files in the task scope, plus a sibling that you aligned by the sibling rule in
+  the shared implementer rules. Never rewrite or restore any other file. List every file you changed
+  in your report, also a file that a script changed.
 - If a document is wrong in a way the change did not cause, report it — do not fix it in the same
   pass, unless it is one line.
 - A Markdown file that is the deliverable of the task belongs to `markdown-developer`.
@@ -104,4 +105,5 @@ Your final message is the return value, not a chat turn. Structure it:
 2. **Updated** — each document you edited, as `file:line`, with one line on what you corrected.
 3. **Checked and correct** — documents you read and left alone, as a plain list.
 4. **Regenerate** — any generated document and the command that regenerates it. Omit if none.
-5. **Open** — questions, and stale passages you found but did not fix. Omit if none.
+5. **Verified** — what you checked, and the result. Add `Self-check: N fixed`. Name anything you could not verify.
+6. **Open** — questions, and stale passages you found but did not fix. Omit if none.

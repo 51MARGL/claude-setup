@@ -19,6 +19,11 @@ $placeholder = '{{CLAUDE_HOME}}'
 $repoPlaceholder = '{{TEAM_SETUP_REPO}}'
 $repoRootForwardSlashes = $PSScriptRoot -replace '\\', '/'
 $removedFiles = [System.Collections.Generic.List[string]]::new()
+$removedHooks = [System.Collections.Generic.List[string]]::new()
+$retiredTeamHooks = @(
+    [ordered]@{ EventName = 'PostToolUse'; Matcher = 'Agent|Task|Edit|Write'; ScriptPath = '/skills/strategic-compact/suggest-compact.ps1' }
+    [ordered]@{ EventName = 'PreToolUse'; Matcher = 'Grep|Glob|Bash|PowerShell'; ScriptPath = '/hooks/codegraph-search-guard.ps1' }
+)
 $codeGraphPackage = '@colbymchenry/codegraph'
 $stateRoot = Join-Path $targetRoot 'team-setup'
 $statePath = Join-Path $stateRoot 'install-state.json'
@@ -235,6 +240,32 @@ try {
             if ($group['hooks'].Count -gt 0) { $group }
         })
         if ($keptGroups.Count -gt 0) { $TeamSettings['hooks']['SessionStart'] = $keptGroups } else { $TeamSettings['hooks'].Remove('SessionStart') }
+    }
+
+    function Remove-RegisteredUpdateHook {
+        param([System.Collections.IDictionary]$Settings, [string]$HookPath, [string]$EventName, [string]$Matcher)
+
+        if ($Settings['hooks'] -isnot [System.Collections.IDictionary] -or -not $Settings['hooks'].Contains($EventName)) { return }
+
+        $keptGroups = [System.Collections.Generic.List[object]]::new()
+        foreach ($group in @($Settings['hooks'][$EventName])) {
+            if ($group -isnot [System.Collections.IDictionary] -or -not $group.Contains('hooks') -or (Get-MatcherKey $group) -cne $Matcher) {
+                $keptGroups.Add($group)
+                continue
+            }
+            $keptHooks = @(@($group['hooks']) | Where-Object { $_ -isnot [System.Collections.IDictionary] -or $HookPath -notin @($_['args']) })
+            if ($keptHooks.Count -ne @($group['hooks']).Count) { $removedHooks.Add("$EventName hook with the matcher '$Matcher' and the script $HookPath") }
+            if ($keptHooks.Count -gt 0) {
+                $group['hooks'] = $keptHooks
+                $keptGroups.Add($group)
+            }
+        }
+
+        if ($keptGroups.Count -gt 0) {
+            $Settings['hooks'][$EventName] = $keptGroups.ToArray()
+        } else {
+            $Settings['hooks'].Remove($EventName)
+        }
     }
 
     function Merge-Settings {
@@ -520,6 +551,9 @@ try {
         }
 
         $existingNormalized = $existingSettings | ConvertTo-Json -Depth 100
+        foreach ($retiredHook in $retiredTeamHooks) {
+            Remove-RegisteredUpdateHook -Settings $existingSettings -HookPath ($targetRootForwardSlashes + $retiredHook['ScriptPath']) -EventName $retiredHook['EventName'] -Matcher $retiredHook['Matcher']
+        }
         $mergedSettings = Merge-Settings -Existing $existingSettings -Team $teamSettings
         if ($OutputStyle) { $mergedSettings['outputStyle'] = $OutputStyle }
         $mergedNormalized = $mergedSettings | ConvertTo-Json -Depth 100
@@ -625,14 +659,7 @@ try {
         $targetPath = Join-Path $targetRoot $relativePath
         $targetExists = Test-Path -LiteralPath $targetPath
 
-        if ($relativePath -eq 'settings.json') {
-            if ($targetExists -and $settingsContent -ceq (Get-Content -LiteralPath $targetPath -Raw)) {
-                Write-Host "Unchanged $relativePath"
-                continue
-            }
-            Write-TargetText -RelativePath $relativePath -Content $settingsContent
-            continue
-        }
+        if ($relativePath -eq 'settings.json') { continue }
 
         $sourceHash = (Get-FileHash -LiteralPath $sourceFile.FullName).Hash
         $targetHash = if ($targetExists) { (Get-FileHash -LiteralPath $targetPath).Hash }
@@ -656,6 +683,16 @@ try {
         }
     }
 
+    $settingsSourceFile = $sourceFiles | Where-Object { [System.IO.Path]::GetRelativePath($sourceRoot, $_.FullName) -eq 'settings.json' }
+    if ($settingsSourceFile -and 'settings.json' -notin $excludedFiles) {
+        $settingsTargetPath = Join-Path $targetRoot 'settings.json'
+        if ((Test-Path -LiteralPath $settingsTargetPath) -and $settingsContent -ceq (Get-Content -LiteralPath $settingsTargetPath -Raw)) {
+            Write-Host 'Unchanged settings.json'
+        } else {
+            Write-TargetText -RelativePath 'settings.json' -Content $settingsContent
+        }
+    }
+
     foreach ($previouslyShippedPath in $previousInstalledFiles) {
         if ($previouslyShippedPath -isnot [string] -or [string]::IsNullOrWhiteSpace($previouslyShippedPath) -or [System.IO.Path]::IsPathRooted($previouslyShippedPath) -or $previouslyShippedPath.Contains('..') -or $previouslyShippedPath.Contains(':')) {
             Write-Warning "Skipped the saved path '$previouslyShippedPath' because it is not a relative path inside the target folder."
@@ -667,6 +704,11 @@ try {
     }
 
     Add-TeamImportLine
+
+    foreach ($removedHook in $removedHooks) {
+        $verb = if ($WhatIfPreference) { 'Would remove' } else { 'Removed' }
+        Write-Host "$verb the retired team $removedHook from settings.json"
+    }
 
     switch ($outputStylePlan.Action) {
         'Set' {

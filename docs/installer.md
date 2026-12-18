@@ -23,7 +23,11 @@
     The installer keeps that value. A later delete of the key does not turn the calls back on for an
     existing install.
   - `hooks`: a hook has the identity `command` + `args`. A hook with new `args` or a new `matcher`
-    is added as a second hook. An existing hook is never changed. A hook can have an `if` key, a
+    is added as a second hook. An existing hook is never changed. To retire a team hook, add its
+    event, exact matcher, and script path to `$retiredTeamHooks` in `install.ps1`. The installer
+    removes a hook when the script path is in any of its `args`, in a group with that event and that
+    exact matcher. The old guard group with the matcher `Grep|Glob|Bash|PowerShell` is in
+    `$retiredTeamHooks`. A hook can have an `if` key, a
     permission rule that limits when the hook runs. The installer copies `if` with the hook.
     The `Notification` hook of `notify.ps1` has the matcher
     `permission_prompt|elicitation_dialog|elicitation_url_dialog`.
@@ -31,6 +35,7 @@
   - The `SessionStart` hook of `update.ps1` runs at `startup` only. A `resume`, `clear`, or `compact`
     does not start an update.
   - `install-state.json` holds no `settingsHash`.
+  - The installer writes `settings.json` after all plain files.
   - A plain file is copied to `<target>.team-setup.tmp` first. Then `Move-Item -Force` moves it to the
     target. After a failure, the installer deletes the `.tmp` file and throws.
 - **`mcp\servers.json`**: an entry has the type `stdio` or `http`. The installer adds it with
@@ -90,3 +95,8 @@
   - `main-session-rules.ps1` and `statusline.ps1` skip a UNC `cwd`, so they never touch a network
     path.
   - `update.ps1` waits 5 s after it kills a timed-out child process.
+  - `Test-StepFitsInHookTime` in `update.ps1` guards the fetch, the merge, the install, the install
+    retry, and `npm prefix -g`. A step runs only when its timeout plus `$processKillWaitSeconds` (10 s)
+    fits in `$hookTimeoutSeconds` minus `$hookTimeBudgetMarginSeconds` (15 s) minus the elapsed time.
+    Otherwise the step waits for the next session. The script writes an INFO line to the log and sets
+    no stop message. The next session runs the install, because `HEAD` differs from `installedCommit`.
