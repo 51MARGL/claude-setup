@@ -24,13 +24,18 @@
     subagent. A user who needs fork subagents sets the value `1` in their own `settings.json`.
     The installer keeps that value. A later delete of the key does not turn the calls back on for an
     existing install.
-  - `hooks`: a hook has the identity `command` + `args`. A hook with new `args` or a new `matcher`
-    is added as a second hook. An existing hook is never changed. To retire a team hook, add its
+  - `hooks`: a hook has the identity `command` + `args` + matcher group. A hook with new `args` or a
+    new `matcher` is added as a second hook. In an existing team hook, the installer updates only
+    `timeout`, `async`, `statusMessage`, and `if`. The team value replaces the value of the user, and
+    the installer makes no backup of `settings.json`. When the team hook has no `async` or no `if`,
+    the installer deletes that key. When the team hook has no `timeout` or no `statusMessage`, the
+    value of the user stays. All other keys of the hook stay, and a hook that is not a team hook
+    stays unchanged. To retire a team hook, add its
     event, exact matcher, and script path to `$retiredTeamHooks` in `install.ps1`. The installer
     removes a hook when the script path is in any of its `args`, in a group with that event and that
     exact matcher. The old guard group with the matcher `Grep|Glob|Bash|PowerShell` is in
     `$retiredTeamHooks`. A hook can have an `if` key, a
-    permission rule that limits when the hook runs. The installer copies `if` with the hook.
+    permission rule that limits when the hook runs.
     The `Notification` hook of `notify.ps1` has the matcher
     `permission_prompt|elicitation_dialog|elicitation_url_dialog`.
   - `statusLine`: replaced.
