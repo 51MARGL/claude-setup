@@ -10,7 +10,7 @@ Match top to bottom. The first row that fits wins.
 |---|---|
 | A pull-request URL | pull-request mode |
 | A bare number, and the user says "PR" or "pull request" | pull-request mode |
-| A bare number with no other signal | ask with `AskUserQuestion`: work item or pull request |
+| A bare number with no other signal | ask with `AskUserQuestion` by `~/.claude/team-rules/shared/dialog.md`: work item or pull request |
 | No reference, or the user says "local", "my changes", "my branch", "the diff", or names a path | local mode |
 
 Print the mode and the reason in one line before the first step.

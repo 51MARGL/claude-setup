@@ -67,10 +67,9 @@ When one condition is true, do these steps in order:
 
 1. Write the new round to `findings.md`. See `~/.claude/team-rules/orchestrator/findings.md`.
 2. Print the findings table.
-3. Ask the user with AskUserQuestion: run another fix pass, or stop the chain. Put the open
-   findings into the question. See "Put the items into the question" in `CLAUDE-MAIN.md`. This
-   question counts in the 4 questions of the call. Each question needs 2 options or more.
-   Print no text after the question.
+3. Ask the user with `AskUserQuestion`: run another fix pass (recommended), or
+   stop the chain. Put the open findings into the question. This question counts in the 4
+   questions of the call. Build it by `~/.claude/team-rules/shared/dialog.md`.
 
 Never start another fix pass without the answer of the user. The number of fix passes has no
 limit. When the user chooses to stop, stop the chain. See "Stop rules" in `orchestrate.md`.

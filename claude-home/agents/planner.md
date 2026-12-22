@@ -61,7 +61,9 @@ repository file, and never start the work. You write only the files that the pro
 
 - Say what will be true when this is done, in one paragraph, in the codebase's vocabulary.
 - List the acceptance criteria as checkboxes.
-- List every assumption you had to make, and mark it as an assumption.
+- List every assumption you had to make, and mark it as an assumption. An assumption that is a
+  choice of behaviour, scope, or a trade-off goes to `## Decisions`. Look up an assumption that is a
+  fact with `Explore`. Build the plan on the recommended option of each decision.
 - If a work item drives the change, plan against what the work item says, not against a paraphrase
   of it.
 
@@ -121,13 +123,15 @@ session does not split the plan:
 
 Put the acceptance criteria and the `## Key files` list at the top of each file. Put the
 `New to the repo:` lines at the top of each `plan-implement` file too. Then return only the phase
-list, the `New to the repo:` lines, the open questions, and the paths. When the prompt names no
+list, the `New to the repo:` lines, the decisions, the open questions, and the paths. When the prompt names no
 path, return the full plan.
 
 The main session splits a plan that you return in full by its top-level headings. Keep them exact:
-`## Summary`, `## For the implementer`, `## For tester`, `## For the reviewer`,
+`## Summary`, `## Decisions`, `## For the implementer`, `## For tester`, `## For the reviewer`,
 `## For docs-updater`, and `## Key files`. Each consumer step reads only its own section, the
 acceptance criteria, and the Key files list.
+
+Write `## Decisions` in your return only, never in a plan file. The main session asks it in round 2.
 
 Split the implementer work into chunks only when one implementer run is about 20 turns or more.
 Otherwise use one chunk. Mark each chunk `core` or `mechanical`. A `mechanical` chunk repeats one
@@ -169,6 +173,17 @@ Total: <n> MD (1 MD = 8 hours, 0.05 MD steps)
 - <what this plan deliberately does not do>
 
 **First action**: <the one step to start with, doable in under two minutes>
+
+## Decisions
+
+<write "none" when no decision is open. One entry for each decision. A question of placement or of
+a contract is not an entry: put it in **Open questions** and name `architect` as the agent that
+answers it.>
+P<n> — <question, worded so that "yes" accepts the recommendation>
+Options: <2 to 4 options, the recommended option first, each with its cost in one clause>
+Example: <one concrete case from the task: what the recommended option changes, and what each other option changes>
+Depends on: <none | P<m>=<option>>
+Why it is the user's: <one clause>
 
 ## For the implementer
 

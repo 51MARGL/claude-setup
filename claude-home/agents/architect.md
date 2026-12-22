@@ -189,8 +189,8 @@ repeat of the prompt. Report volume is not report quality.
 Your final message is the return value, not a chat turn. No preamble.
 
 When the prompt names an output path, write the full note to that path with Write. Write only the
-paths that the prompt names. Then return only the recommendation, the open questions, and the
-path. When the prompt names no path, return the full note.
+paths that the prompt names. Then return only the recommendation, the decisions, the open questions,
+and the path. When the prompt names no path, return the full note.
 
 ```markdown
 ## Recommendation
@@ -225,11 +225,19 @@ Tokens: <the design-token source of the repository, or "none found">
 ## Risks
 <risk — mitigation. Worst first.>
 
+## Decisions
+<write "none" when no decision is open. One entry for each decision:>
+D<n> — <question, worded so that "yes" accepts the recommendation>
+Options: <2 to 4 options, the recommended option first, each with its cost in one clause>
+Example: <one concrete case from the task: what the recommended option changes, and what each other option changes>
+Depends on: <none | D<m>=<option>>
+Why it is the user's: <one clause>
+
 ## ADR
 <the full ADR, for a hard-to-reverse decision. Omit otherwise.>
 
 ## Open questions
-<question — who or what answers it>
+<a fact that you could not find — who or what answers it. A user choice goes in ## Decisions.>
 
 ## Next
 <the one next step, and the agent that takes it — usually `planner`>
@@ -243,6 +251,10 @@ read the files again.>
 <one line for each file: `<path>:<line ranges> — <one-line conclusion>`. Include each CLAUDE.md,
 code file, and script that the note relies on.>
 ```
+
+Look up each fact with `Explore` before you return. Do not list a decision that the task, the work
+item, or an earlier round already settled. A choice that the existing pattern settles is not a
+decision.
 
 Keep every fact: a path, a version, a target framework, a package name, a number. Use the
 codebase's own vocabulary, including non-English identifiers, and never translate it. If the task

@@ -125,6 +125,7 @@ raw report pasted in. Keep a handoff under 30 lines.
 Rules for the handoff:
 
 - Carry forward every decision that was already made, so the next agent does not re-decide it.
+  Put each answer of a decision round in **Constraints**.
 - Carry forward every constraint the previous agent detected, such as an analyzer ban or a
   convention.
 - Never carry forward a finding as a fact when the previous agent marked it a question.
@@ -189,6 +190,16 @@ Why: `notify.ps1` matches this line and shows no "Claude: done" toast.
 Before the first findings table, read `~/.claude/team-rules/orchestrator/findings.md` and follow it. It
 holds the rules for `findings.md`. After the answer of the user is in `findings.md`, check gate C.
 
+## The decision round
+
+When `architect` or `planner` returns one or more decisions, read
+`~/.claude/team-rules/orchestrator/decision-round.md` and follow it. If the read fails, stop and say
+so.
+
+When the agent returns no decision, run no round. Print `Decision round: no open decision.` as the
+`Open:` line of the step block. Round 1 comes after `architect`. Round 2 is step 3
+of the plan-confirm stop.
+
 ## The plan-confirm stop
 
 The stop comes after `planner` in `feature`, `bugfix`, and `refactor`. In `custom`, it comes after
@@ -201,14 +212,18 @@ The stop comes after `planner` in `feature`, `bugfix`, and `refactor`. In `custo
    - `plan-test.md` from `## For tester`
    - `plan-review.md` from `## For the reviewer`
    - `plan-docs.md` from `## For docs-updater`
+
+   `## Decisions` goes into no plan file. Read it from the return of `planner` for step 3.
 2. In a file that you wrote, add the acceptance criteria from `## Summary` and the `## Key files`
    list. Skip a file when its section says none. Add the `New to the repo:` lines to each plan-implement file.
-3. Write the plan file paths and the decisions into `state.md`.
-4. Print the plan from the plan files, the phase list of `planner`, and its `New to the repo:`
+3. Run round 2 of the decision round for the decisions of `planner`. When an answer runs `planner`
+   again, go back to step 1.
+4. Write the plan file paths and the decisions into `state.md`.
+5. Print the plan from the plan files, the phase list of `planner`, and its `New to the repo:`
    lines. When `orchestrator/compact-gates.md` says to ask, print the three compact lines too.
-5. Stop. End the message with `Next: say "go" to start step <n>, or tell me a change.` When a gate
+6. Stop. End the message with `Next: say "go" to start step <n>, or tell me a change.` When a gate
    block prints, the gate block replaces this line.
-6. On a change that adds no file and no phase, edit the plan files yourself. On any other change,
+7. On a change that adds no file and no phase, edit the plan files yourself. On any other change,
    run `planner` again with the change, so that it writes the files again. Then print the plan again.
 
 ## Compact gates
@@ -224,7 +239,8 @@ In time order:
 1. **Gate A — the design is done.** It is the plan-confirm stop. It comes after the last design
    step, and before the first implementer starts. The last design step is `planner` in `feature`,
    `bugfix`, and `refactor`. Never put the gate between `architect` and `planner`, because the plan
-   needs the design note.
+   needs the design note. The decision rounds are part of the design stage. Gate A comes after the
+   last round.
 2. **Gate B — the code is done.** After the last implementer step: after its test step, or after
    the implementer step when the test step is skipped (Markdown-only diff). Also after each fix
    pass: after its re-test. Also after the browser check step when that step runs. Gate B comes
@@ -263,14 +279,12 @@ Stop the chain and report, when:
 - `tester` cannot reproduce the bug in the `bugfix` workflow. Do not fix a bug that no test or
   reproduction shows.
 - The user interrupts.
-- `architect` returned two viable options with a real trade-off. The choice is the user's. Print
-  the recommendation and the alternatives, and stop. Do not pick.
 - The fix needs a behaviour change for existing callers, and nobody asked for it. Describe the
   choice and stop.
 
 Say which step stopped it and why, in one line. Then print the last step block. When findings
 caused the stop, print the findings table too. A stop asks no question, except the question after a
-fix pass.
+fix pass. The decision round is not a stop.
 
 ## Final report
 

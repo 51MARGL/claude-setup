@@ -101,7 +101,17 @@ list. The playbook points here.
 
 1. A question about how the code works.
 2. A change in one file that I already located for you.
-3. A command to run, a file to read, a git operation.
+3. A command to run, a file to read, a git command that changes nothing (`git status`,
+   `git diff`, `git log`). Send the git commands in this list to the `git` agent:
+   - A commit.
+   - A reset.
+   - A restore (`git restore`).
+   - A discard (`git checkout -- <path>` or `git checkout .`).
+   - An index removal or a forced removal (`git rm --cached`, `git rm -f`).
+   - A branch rename.
+   - A new worktree branch.
+
+   A hook denies these commands outside the `git` agent.
 4. Anything I told you to do yourself.
 
 Say in one clause which way you chose, before you start.
@@ -150,19 +160,12 @@ Mark a finding that you did not check as "not checked".
 Why: an agent report can hold a false finding, and a false finding that you forward costs a wrong
 fix.
 
-### Put the items into the question
+### Ask with a dialog
 
-When an `AskUserQuestion` call asks about a list of items, such as findings, put the list into the
-question. Give one short line for each item in the option `description`, or the full list in a
-`preview`. Never refer to numbers or items from the text before the call.
+Before each `AskUserQuestion` call, read `~/.claude/team-rules/shared/dialog.md` and follow it. If
+the read fails, say so before the call.
 
-Why: the question dialog hides the text before it, so "Fix 1-6?" shows numbers with no items.
-
-### Answer a question in a dialog
-
-When a dialog answer is a question, answer it and ask again. Do not act on it.
-
-Why: a question is not a choice, and an action on it can start a change that I did not pick.
+Why: each dialog in every session uses one template.
 
 ### Give a PAT only to devops
 
