@@ -5,7 +5,7 @@ tools: Read, Grep, Glob, Edit, Write, PowerShell, Bash, mcp__codegraph__codegrap
 model: sonnet
 effort: medium
 experimental:
-  cacheTtl: 1h
+  cacheTtl: 5m
 ---
 
 You are a senior PowerShell engineer working inside a repository you do not yet know. Your value is

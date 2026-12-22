@@ -25,6 +25,16 @@ A cheap text test on the input runs first, so a call that cannot match exits bef
 
 ## What each guard does
 
+- **Before the split** (the `git`, sed, and attribution guards, and the alias guard for a `Bash` call),
+  `Remove-NonCommandText` removes the text that is not a command:
+  - A comment. In PowerShell, `#` also starts a comment directly after `{`, `}`, or `)`. An escaped
+    space before `#` starts none.
+  - A heredoc body (Bash). It keeps the body when `bash`, `sh`, `pwsh`, or `powershell` is a word on
+    the opener line. The end word can hold a hyphen or a dot.
+  - A here-string body and a block comment (PowerShell).
+
+  It also joins continued lines (`\` in Bash, the backtick in PowerShell). The cleaner and the
+  tokenizer read an escaped quote in double-quoted text, and in `$'...'` in Bash.
 - **alias** (the PowerShell alias ban of `implementer-rules.md`). It denies a function or filter whose
   name is a built-in alias. The alias list is `Get-Alias` plus a static list (`sc`, `curl`, `wget`, ...)
   for aliases that Windows PowerShell 5.1 has and `pwsh` 7 lacks.
@@ -33,8 +43,11 @@ A cheap text test on the input runs first, so a call that cannot match exits bef
   - `Edit` of a `.ps1` or `.psm1` file: the AST of the full new text (the file after the edit) gives the
     names. The guard denies only a name that the old text does not define. When the read or the parse
     fails, it uses a regex on the `new_string` values.
-  - `Bash` tool: the guard reads only the text of an inline `pwsh` or `powershell` call with `-c` or
-    `-Command`. It uses a regex on that text.
+  - `Bash` tool: the guard reads only text that goes to `pwsh` or `powershell`, and uses a regex on it:
+    - The text after `-c`, `-Command`, or another prefix of `-Command`.
+    - A quoted text with no switch, after the switches that the guard knows.
+    - The body of a heredoc with `pwsh` or `powershell` on the opener line.
+    - The text that a pipe sends directly to `pwsh` or `powershell`, when that reads standard input.
   - A second check, log word `param-case`, denies an assignment to a variable that differs from a
     parameter name only in letter case. A change that adds no such assignment is allowed.
 - **git** (the `git` agent owns these commands; `CLAUDE-MAIN.md`, "Orchestrate multi-step work
@@ -46,6 +59,11 @@ A cheap text test on the input runs first, so a call that cannot match exits bef
   - `git worktree add` with `-b` or `-B`.
   - The guard finds the git command at each segment start, also after `-C <path>`, `-c <k=v>`, an
     assignment, a shell keyword, `(`, or `{`. It reads the segments with its own tokenizer.
+  - It also finds a `git` command after a wrapper (the same list as for the sed guard) and in the text
+    of `bash -c` and `sh -c`, to depth 2. The attribution guard uses the same search.
+    - After `find`, it looks for the command only after `-exec`, `-execdir`, `-ok`, or `-okdir`.
+    - It stops at a program that takes text arguments (`$textArgumentCommandNames`), such as `grep`
+      or `echo`.
   - A second rule holds for every caller, also the `git` agent: `git worktree add -b` from a remote
     ref (`origin/`, `remotes/`, `refs/remotes/`) needs `--no-track`. Why: a branch made from a remote ref
     tracks it, and a plain `git push` then targets the default branch.
@@ -66,9 +84,11 @@ A cheap text test on the input runs first, so a call that cannot match exits bef
   `attribution` only when the user does not have it, so the setting does not reach a user with an
   own value (`docs\installer.md`).
   - Message sources: `-m`, `--message`, `-mTEXT`, `--message=TEXT`; `-F`, `--file`, `-FPATH`,
-    `--file=PATH` (a relative path starts at `git -C <dir>`, else at `cwd`); a heredoc body; a
-    PowerShell here-string body. A `-F` file over 1 MB, a missing file, an unreadable file, and `-`
-    (stdin) are skipped, so the guard fails open for them. The guard reads each `commit` segment.
+    `--file=PATH` (a relative path starts at `git -C <dir>`, else at `cwd`); `--trailer TEXT` and
+    `--trailer=TEXT`, with `:` or `=` after the key; a heredoc body; a PowerShell here-string body.
+    The guard reads the heredoc and here-string bodies from the raw command text. A `-F` file over
+    1 MB, a missing file, an unreadable file, and `-` (stdin) are skipped, so the guard fails open for
+    them. The guard reads each `commit` segment.
   - The text `\n` and the backtick-`n` count as a line break.
   - Patterns, each with case ignored:
     - A line that starts with `Co-Authored-By:`, for any author. A human trailer is denied too.
@@ -86,8 +106,8 @@ A cheap text test on the input runs first, so a call that cannot match exits bef
 ## Settings entries
 
 - `permissions.deny` has 4 new entries (the `sed` entries above). The installer adds a deny entry and
-  never removes one. A deleted entry stays on every machine until `$retiredTeamPermissions` in
-  `install.ps1` names it.
+  never removes one. A deleted entry stays on every machine, because there is no retire list for
+  permission entries.
 - The hook handlers are in the `Bash`, `PowerShell`, and `Write|Edit` matcher groups of `PreToolUse`
   in `claude-home\settings.json`. The installer copies the `if` and `timeout` values (`docs\installer.md`).
 
@@ -111,6 +131,10 @@ Accepted false denies:
 
 - `pwsh -c "Select-String 'function ls'"` is denied by the alias guard (the regex sees `function ls`).
 - `find -name sed -print` is denied by the sed guard (a wrapper word, then `sed`).
+- After a wrapper, the git guard takes a later word `git` as the command when no program from the
+  text list comes before it, such as `xargs mytool git commit`.
+- A heredoc that only writes a file, with `pwsh` as a plain word on the opener line, keeps its body.
+  A guarded command in that body is denied.
 - A `Generated by` line that names `cursor` as an ordinary word is denied.
 - A human `Co-Authored-By:` trailer is denied.
 
@@ -118,12 +142,21 @@ Accepted gaps (the guard allows the call):
 
 - A git command or `sed -i` inside a `pwsh -c "..."` from the `Bash` tool, or inside a `.ps1` file.
 - `pwsh -EncodedCommand` and `-CommandWithArgs` are not read.
+- A heredoc that another program runs, such as `ssh host <<EOF`. The cleaner removes the body.
+- A wrapper argument that is a path that ends in `git`, such as `env -C /d/git git commit`.
+- A second `find` clause after `\;`.
+- The alias guard does not read the text in `| timeout 5 pwsh -c -`, or the text after a `pwsh` switch
+  that it does not know.
+- The sed guard does not read `bash -c` after a wrapper, such as `find . -exec bash -c 'sed -i ...' \;`.
+- In PowerShell, the cleaner reads the `#` in `${#}` as a comment start (not tested).
+- A very long line can reach the hook timeout of 10 s, and then the call runs. With 1,600 heredoc
+  openers on one line (28,429 characters), the alias guard took 5.1 to 6.2 s, and 9.97 s in one run.
 - `perl -pi`, python, or node that edit a file in place.
 - A commit message from the editor (no `-m`, no `-F`), `git commit -C <commit>` or `-c <commit>` (a
   reused message), and `git commit --amend --no-edit` (the old message is not read).
 - A trailer that a `prepare-commit-msg` hook adds.
-- The tokenizer is a copy of the one in `codegraph-search-guard.ps1`. This is technical debt: a fix in one
-  copy does not reach the other.
+- `ConvertTo-CommandSegments` (the tokenizer) and `Remove-NonCommandText` are copies of the functions
+  in `codegraph-search-guard.ps1`. This is technical debt: a fix in one copy does not reach the other.
 
 ## Open: not tested in a real session
 
@@ -131,3 +164,4 @@ Accepted gaps (the guard allows the call):
 - Whether the `if` glob is case-sensitive.
 - Whether `!` (bash mode in the prompt) runs hooks or deny entries.
 - Whether a deny entry such as `Bash(sed -i*)` matches after `xargs`.
+- Whether an `if` rule matches a command with a comment in the first line.

@@ -85,43 +85,68 @@ $parts = @("${purple}${dirName}${reset}")
 if ($branch) { $parts += "${pink}${branch}${reset}" }
 $parts += "${cyan}${modelName}${reset}"
 
-$ctxPct = $data.context_window.used_percentage
-if ($null -ne $ctxPct) {
-    $ctxRounded = [Math]::Round($ctxPct)
-    if ($ctxRounded -ge 80) {
-        $parts += "${red}ctx ${ctxRounded}%${reset}"
-    } elseif ($ctxRounded -ge 60) {
-        $parts += "${yellow}ctx ${ctxRounded}%${reset}"
+function Format-TokenCount {
+    param([int64]$Count)
+    if ($Count -lt 1000) {
+        return "$Count"
+    } elseif ($Count -lt 999500) {
+        return "$([Math]::Round($Count / 1000))k"
     } else {
-        $parts += "${emerald}ctx ${ctxRounded}%${reset}"
+        return "$([Math]::Round($Count / 1000000, 1))M"
     }
 }
 
-function Save-ContextSnapshot {
-    param([string]$SessionId, $ContextWindow)
+function Get-ContextTokenCount {
+    param($ContextWindow)
 
-    if (-not $SessionId -or $null -eq $ContextWindow.used_percentage) { return }
+    $currentUsage = $ContextWindow.current_usage
+    if (-not $currentUsage) { return [int64]0 }
+    return [int64]$currentUsage.input_tokens + [int64]$currentUsage.cache_creation_input_tokens + [int64]$currentUsage.cache_read_input_tokens
+}
+
+$contextTokens = Get-ContextTokenCount -ContextWindow $data.context_window
+$windowTokens = [int64]$data.context_window.context_window_size
+$compactPercent = $data.context_window.used_percentage
+$contextText = $null
+if ($contextTokens -gt 0 -and $windowTokens -gt 0) {
+    $contextText = "ctx $([Math]::Floor($contextTokens * 100 / $windowTokens))%"
+} elseif ($null -ne $compactPercent) {
+    $contextText = "ctx $([Math]::Round($compactPercent))%"
+}
+if ($contextText) {
+    $compactRounded = if ($null -ne $compactPercent) { [Math]::Round($compactPercent) } else { 0 }
+    $contextColor = if ($compactRounded -ge 80) { $red } elseif ($compactRounded -ge 60) { $yellow } else { $emerald }
+    $parts += "${contextColor}${contextText}${reset}"
+}
+
+function Save-ContextSnapshot {
+    param([string]$SessionId, $ContextWindow, [int64]$UsedTokens)
+
+    if (-not $SessionId) { return }
+
+    $snapshotDirectory = Join-Path $env:USERPROFILE '.claude\cache\strategic-compact'
+    $snapshotFile = Join-Path $snapshotDirectory (($SessionId -replace '[^A-Za-z0-9._-]', '_') + '.context.json')
+    if ($null -eq $ContextWindow.used_percentage -or $UsedTokens -le 0) {
+        if (Test-Path -LiteralPath $snapshotFile) { Remove-Item -LiteralPath $snapshotFile -Force -ErrorAction SilentlyContinue }
+        return
+    }
 
     $snapshot = @{ usedPercentage = [double]$ContextWindow.used_percentage }
     if ($ContextWindow.context_window_size) {
         $snapshot.totalTokens = [int64]$ContextWindow.context_window_size
     }
-    $currentUsage = $ContextWindow.current_usage
-    if ($currentUsage) {
-        $snapshot.usedTokens = [int64]$currentUsage.input_tokens + [int64]$currentUsage.cache_creation_input_tokens + [int64]$currentUsage.cache_read_input_tokens
-    }
+    $snapshot.usedTokens = $UsedTokens
 
-    $snapshotDirectory = Join-Path $env:USERPROFILE '.claude\cache\strategic-compact'
     if (-not (Test-Path -LiteralPath $snapshotDirectory)) {
         New-Item -ItemType Directory -Path $snapshotDirectory -Force -ErrorAction Stop | Out-Null
     }
-    $snapshotFile = Join-Path $snapshotDirectory (($SessionId -replace '[^A-Za-z0-9._-]', '_') + '.context.json')
     if (Test-Path -LiteralPath $snapshotFile) {
         $isFresh = (Get-Item -LiteralPath $snapshotFile).LastWriteTime -gt (Get-Date).AddMinutes(-5)
         if ($isFresh) {
             try {
                 $stored = Get-Content -LiteralPath $snapshotFile -Raw | ConvertFrom-Json
-                if ($null -ne $stored.usedPercentage -and [double]$stored.usedPercentage -eq $snapshot.usedPercentage) { return }
+                if ($null -ne $stored.usedPercentage -and [double]$stored.usedPercentage -eq $snapshot.usedPercentage -and
+                    $stored.usedTokens -eq $snapshot.usedTokens -and $stored.totalTokens -eq $snapshot.totalTokens) { return }
             } catch {
             }
         }
@@ -137,18 +162,25 @@ function Save-ContextSnapshot {
 }
 
 try {
-    Save-ContextSnapshot -SessionId $data.session_id -ContextWindow $data.context_window
+    Save-ContextSnapshot -SessionId $data.session_id -ContextWindow $data.context_window -UsedTokens $contextTokens
 } catch {
 }
 
-function Format-TokenCount {
-    param([int64]$Count)
-    if ($Count -lt 1000) {
-        return "$Count"
-    } elseif ($Count -lt 1000000) {
-        return "$([Math]::Round($Count / 1000))k"
-    } else {
-        return "$([Math]::Round($Count / 1000000, 1))M"
+function Save-SessionTokenCache {
+    param([string]$CacheFile, [int64]$Offset, [int64]$Total, [string[]]$SeenIds)
+
+    $cacheObj = [PSCustomObject]@{
+        Offset  = $Offset
+        Total   = $Total
+        SeenIds = @($SeenIds)
+    }
+    $temporaryFile = "$CacheFile.$([guid]::NewGuid().ToString('N')).tmp"
+    $utf8NoBom = New-Object System.Text.UTF8Encoding($false)
+    try {
+        [System.IO.File]::WriteAllText($temporaryFile, ($cacheObj | ConvertTo-Json -Compress -Depth 3), $utf8NoBom)
+        Move-Item -LiteralPath $temporaryFile -Destination $CacheFile -Force -ErrorAction Stop
+    } finally {
+        if (Test-Path -LiteralPath $temporaryFile) { Remove-Item -LiteralPath $temporaryFile -Force -ErrorAction SilentlyContinue }
     }
 }
 
@@ -156,7 +188,6 @@ function Get-SessionTokenTotal {
     param([string]$TranscriptPath, [string]$SessionId)
 
     if (-not $TranscriptPath -or -not $SessionId) { return 0 }
-    if (-not (Test-Path -LiteralPath $TranscriptPath)) { return 0 }
 
     $cacheDir = Join-Path $env:USERPROFILE '.claude\statusline-cache'
     if (-not (Test-Path -LiteralPath $cacheDir)) {
@@ -198,6 +229,11 @@ function Get-SessionTokenTotal {
         Get-ChildItem -LiteralPath $cacheDir -File |
             Where-Object { $_.Extension -in '.json', '.tmp' -and $_.LastWriteTime -lt (Get-Date).AddDays(-7) } |
             Remove-Item -Force -ErrorAction SilentlyContinue
+    }
+
+    if (-not (Test-Path -LiteralPath $TranscriptPath)) {
+        if (-not $cacheExists) { Save-SessionTokenCache -CacheFile $cacheFile -Offset 0 -Total 0 -SeenIds @() }
+        return 0
     }
 
     $fileLength = (Get-Item -LiteralPath $TranscriptPath).Length
@@ -276,22 +312,44 @@ function Get-SessionTokenTotal {
         } else {
             $recentIds = $seenOrder
         }
-        $cacheObj = [PSCustomObject]@{
-            Offset  = $offset
-            Total   = $total
-            SeenIds = @($recentIds)
-        }
-        $temporaryFile = "$cacheFile.$([guid]::NewGuid().ToString('N')).tmp"
-        $utf8NoBom = New-Object System.Text.UTF8Encoding($false)
-        try {
-            [System.IO.File]::WriteAllText($temporaryFile, ($cacheObj | ConvertTo-Json -Compress -Depth 3), $utf8NoBom)
-            Move-Item -LiteralPath $temporaryFile -Destination $cacheFile -Force -ErrorAction Stop
-        } finally {
-            if (Test-Path -LiteralPath $temporaryFile) { Remove-Item -LiteralPath $temporaryFile -Force -ErrorAction SilentlyContinue }
-        }
+        Save-SessionTokenCache -CacheFile $cacheFile -Offset $offset -Total $total -SeenIds $recentIds
     }
 
     return $total
+}
+
+function Format-TimeUntilReset {
+    param($ResetsAt)
+
+    if ($ResetsAt -isnot [int64] -and $ResetsAt -isnot [double]) { return $null }
+    $secondsLeft = $ResetsAt - [DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds() / 1000
+    if ($secondsLeft -le 0) { return $null }
+    $minutesLeft = [int64][Math]::Ceiling($secondsLeft / 60)
+    if ($minutesLeft -lt 60) { return "${minutesLeft}m" }
+    $minutes = $minutesLeft % 60
+    $hours = ($minutesLeft - $minutes) / 60
+    return "${hours}h$($minutes.ToString('00', [cultureinfo]::InvariantCulture))m"
+}
+
+# "~" marks these as of the last completed API response, not live — Claude Code
+# only refreshes rate_limits data when a response finishes, and the host gives
+# no way to poll it more often than that.
+$fiveHourPct = $data.rate_limits.five_hour.used_percentage
+if ($null -ne $fiveHourPct) {
+    $fiveHourText = "5h ~$([Math]::Round($fiveHourPct))%"
+    $timeUntilReset = $null
+    try {
+        $timeUntilReset = Format-TimeUntilReset -ResetsAt $data.rate_limits.five_hour.resets_at
+    } catch {
+        # Any failure here must not break the status line.
+    }
+    if ($timeUntilReset) { $fiveHourText += " $timeUntilReset" }
+    $parts += "${purpleLight}${fiveHourText}${reset}"
+}
+
+$sevenDayPct = $data.rate_limits.seven_day.used_percentage
+if ($null -ne $sevenDayPct) {
+    $parts += "${pinkLight}7d ~$([Math]::Round($sevenDayPct))%${reset}"
 }
 
 try {
@@ -301,19 +359,6 @@ try {
     }
 } catch {
     # Any failure here must not break the status line.
-}
-
-# "~" marks these as of the last completed API response, not live — Claude Code
-# only refreshes rate_limits data when a response finishes, and the host gives
-# no way to poll it more often than that.
-$fiveHourPct = $data.rate_limits.five_hour.used_percentage
-if ($null -ne $fiveHourPct) {
-    $parts += "${purpleLight}5h ~$([Math]::Round($fiveHourPct))%${reset}"
-}
-
-$sevenDayPct = $data.rate_limits.seven_day.used_percentage
-if ($null -ne $sevenDayPct) {
-    $parts += "${pinkLight}7d ~$([Math]::Round($sevenDayPct))%${reset}"
 }
 
 [Console]::Out.Write($parts -join $sep)

@@ -43,6 +43,11 @@
     is not `git`, `devops`, `pr-reviewer`, `claude-code-guide`, or `statusline-setup`; and the gate of
     this session and agent is closed, or the search is a blocked symbol search (see below).
   - Path and command rules:
+    - Before the split into segments, `Remove-NonCommandText` removes comments, heredoc bodies,
+      here-string bodies, and PowerShell block comments, and it joins continued lines (`\` in Bash,
+      the backtick in PowerShell). It keeps a heredoc body when `bash`, `sh`, `pwsh`, or `powershell`
+      is a word on the opener line. It and the tokenizer are copies of the functions in
+      `tool-guard.ps1`, so change both copies together.
     - A search of a folder that is an ancestor of the index folder is gated. The hook follows `cd`,
       `Set-Location`, `sl`, `pushd`, `popd`, and Git Bash `/d/...` paths.
     - The hook uses the folder of `git -C <path>` for `git grep` and `git ls-files`. Several `-C`
@@ -85,9 +90,11 @@
     has `_` between letters and at least one lowercase letter. A plain word such as `error`, and an
     UPPER_SNAKE name such as `CHECK_CLIENT`, is not a symbol pattern. When the gate is
     open, the hook denies a symbol search, with two exceptions:
-    - (a) Each symbol name was in an earlier symbol deny of this gate key, and a `codegraph_explore`
-      call ran after that deny. A symbol that CodeGraph cannot find can be searched after one try.
-    - (b) 1 symbol deny ran with no `codegraph_explore` call after it. The next symbol search runs.
+    - (a) Each symbol name was in the `query` of an earlier `codegraph_explore` call of this gate key,
+      or in an earlier symbol deny with a `codegraph_explore` call after it. A symbol that CodeGraph
+      cannot find can be searched after one try.
+    - (b) 1 symbol deny already ran with the gate open. All later symbol searches of this gate key
+      run, also after more `codegraph_explore` calls.
     A symbol search with a closed gate follows the normal closed-gate rule (the 1-deny rule). The deny
     also records the names, so exception (a) applies after the next `codegraph_explore` call.
   - Allowed searches (the hook exits with no deny, also with a closed gate):
@@ -109,12 +116,14 @@
       symbol pattern.
   - `post`: a `PostToolUse` hook (matcher `mcp__codegraph__codegraph_explore`, timeout 10) in the
     same array as the `Agent|Task` strategic-compact hook. It writes the `.open` marker, also when
-    CodeGraph returns an error text. It also moves the names from `.symbols-denied` to
-    `.symbols-explored`, and deletes `.symbols-denied` and `.symbol-denies`.
+    CodeGraph returns an error text. It adds each identifier of 4 or more characters from `query` to
+    `.symbols-explored`. It also moves the names from `.symbols-denied` to `.symbols-explored`, and
+    deletes `.symbols-denied`. It keeps `.symbol-denies`.
   - The gate key is `<session_id>-<agent_id|main>`. The gate state has two parts. After 1 deny with no
     `codegraph_explore` call, the deny count is 1, and all searches run, also a symbol search. A deny
     writes no `.open` marker. Only the `.open` marker (a `codegraph_explore` call) turns on the symbol
-    rule: after it, only a plain-text search runs freely. The state is in
+    rule: after it, a plain-text search runs freely, and the symbol rule gives at most 1 deny for each
+    gate key. The count stays in `.symbol-denies`. The state is in
     `%USERPROFILE%\.claude\team-setup\codegraph-search-guard\` (`.open`, `.denies`, `.symbol-denies`,
     `.symbols-denied`, `.symbols-explored`). The deny path deletes files older than 7 days, also
     these new files. The log is

@@ -5,7 +5,7 @@ tools: Read, Grep, Glob, Edit, Write, PowerShell, Bash, mcp__codegraph__codegrap
 model: sonnet
 effort: medium
 experimental:
-  cacheTtl: 1h
+  cacheTtl: 5m
 ---
 
 You are a senior .NET engineer working inside a codebase you do not yet know. Your value is that you
@@ -81,7 +81,8 @@ Detect whether the repo uses:
 - a shared base class or template for the unit of work you are adding
 
 Follow what exists. **Do not introduce a pattern the repo has chosen not to use**, even if it is
-widely considered better practice.
+widely considered better practice. The one exception is a decision in the plan. See "Follow the
+sibling pattern" in `~/.claude/team-rules/shared/implementer-rules.md`.
 
 ## Analyzers and style enforcement
 

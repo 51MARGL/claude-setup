@@ -8,6 +8,7 @@ A finding is **blocking** when it is one of these:
 - a security finding rated Critical or High
 - a break of a rule that the repository `CLAUDE.md` marks as required
 - a UI finding that `shared/ui-ux.md` marks blocking
+- an acceptance criterion with the result `not met`
 
 Fix every blocking finding before the commit. Every other finding is non-blocking. Mark each finding `blocking` or `non-blocking`.
 
@@ -30,7 +31,8 @@ small". Never run the full suite in a fix pass. Also run the browser check step 
 that step ran before.
 
 When the review step returned a blocking finding, run `reviewer` again in `VERIFY` mode on the fix
-diff. Give it the path of `findings.md`, the round, and the rows of the blocking findings. It
+diff. Take the model from "Reviewer model" of `~/.claude/team-rules/shared/review-guards.md`.
+Give it the path of `findings.md`, the round, and the rows of the blocking findings. It
 confirms that each one is closed and that the fix opened nothing new. Update the status of each
 finding in `findings.md`.
 

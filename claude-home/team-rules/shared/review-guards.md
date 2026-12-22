@@ -18,7 +18,10 @@ A guard adds a `Focus:` line to the `reviewer` handoff.
 
 ## Reviewer model
 
-`reviewer` goes to `opus` when one of these is true:
+A `VERIFY` run uses `sonnet`. It uses `opus` only when a finding under check is a security finding
+or a migration finding. Why: the findings are already written, so the run only checks them.
+
+For a `HUNT` run, `reviewer` goes to `opus` when one of these is true:
 
 - The diff is over about 300 lines or over 5 files.
 - The diff touches a published contract.

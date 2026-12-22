@@ -16,8 +16,19 @@ $staticAliasNames = @('asnp', 'CFS', 'curl', 'epsn', 'gsnp', 'gwmi', 'ipsn', 'is
 $functionNamePattern = '(?im)(?:^|[\s;{(''"])(?:function|filter)\s+(?:(?:global|script|local|private):)?([A-Za-z][\w-]*)'
 $powerShellContextPattern = '(?i)pwsh|powershell|\.ps1|\.psm1'
 $powerShellFilePattern = '(?i)\.(ps1|psm1|psd1)$'
-$inlinePowerShellPattern = '(?is)\b(pwsh|powershell)(\.exe)?\b.*?\s-c(ommand)?(\s|$)'
-$sedWrapperNames = @('xargs', 'find', 'sudo', 'env', 'nice', 'nohup', 'command', 'time', 'timeout', 'exec', 'busybox', 'parallel')
+$inlinePowerShellPattern = '(?is)\b(?:pwsh|powershell)(?:\.exe)?\b[^\r\n;|&]*?\s-c(?:o(?:m(?:m(?:a(?:n(?:d)?)?)?)?)?)?\s+(?<text>(?:"(?:\\.|[^"\\])*"|''[^'']*''|[^\r\n;|&"''])*)'
+$powerShellSwitchPattern = '(?i)^-(?:(?:nop|noni|nol|noe)[a-z]*|sta|mta)$'
+$powerShellValueSwitchPattern = '(?i)^-(?:ep|ex[a-z]*|w|wi[a-z]*|wo[a-z]*|wd)$'
+$standardInputSwitchPattern = '(?i)^-(?:c(?:o(?:m(?:m(?:a(?:n(?:d)?)?)?)?)?)?|f(?:i(?:l(?:e)?)?)?)$'
+$lineContinuationPattern = [regex]'\G\r?\n'
+$powerShellSkippedPattern = [regex]'(?s)\G(?:<#.*?#>|@([''"])[ \t]*\r?\n(?:.*?\n)?\1@)'
+$heredocStartPattern = [regex]'\G(?<!<)<<-?[ \t]*([''"]?)\\?([A-Za-z_][\w.-]*)\1'
+$restOfLinePattern = [regex]'\G[^\r\n]*'
+$shellWordPattern = '(?:^|[\s;&|(/"''\\])(?:(?:ba)?sh|pwsh|powershell)(?:\.exe)?(?:$|[\s;&|)"''])'
+$powerShellHeredocPattern = '(?im)^(?=[^\r\n]*(?:^|[\s;&|(/"''\\])(?:pwsh|powershell)(?:\.exe)?(?:$|[\s;&|)"'']))[^\r\n]*(?<!<)<<([A-Za-z_][\w.-]*)[^\n]*\n(?<body>(?s:.*?))^[ \t]*\1[ \t]*\r?$'
+$wrapperNames = @('xargs', 'find', 'sudo', 'env', 'nice', 'nohup', 'command', 'time', 'timeout', 'exec', 'busybox', 'parallel')
+$findExecFlagNames = @('-exec', '-execdir', '-ok', '-okdir')
+$textArgumentCommandNames = @('grep', 'egrep', 'fgrep', 'rg', 'echo', 'printf', 'cat', 'ls', 'sed', 'awk')
 $remoteRefPattern = '^(origin/|remotes/|refs/remotes/)'
 $maxMessageFileBytes = 1MB
 $attributionPatterns = @(
@@ -65,9 +76,94 @@ function Write-GuardDeny {
     exit 0
 }
 
-function ConvertTo-CommandSegments {
-    param([string]$CommandText)
+function Remove-NonCommandText {
+    param([string]$CommandText, [string]$ToolName)
 
+    $isPowerShell = $ToolName -eq 'PowerShell'
+    $escapeCharacter = if ($isPowerShell) { [char]96 } else { [char]92 }
+    $cleanText = [System.Text.StringBuilder]::new()
+    $heredocDelimiters = [System.Collections.Generic.Queue[string]]::new()
+    $openQuote = [char]0
+    $lineStart = 0
+    $escapedEnd = -1
+    $isAnsiQuote = $false
+    $index = 0
+    while ($index -lt $CommandText.Length) {
+        $character = $CommandText[$index]
+        $isOutsideQuotes = $openQuote -eq [char]0
+        $nextCharacter = if ($index + 1 -lt $CommandText.Length) { $CommandText[$index + 1] } else { [char]0 }
+
+        if ($character -eq "`n") {
+            [void]$cleanText.Append($character)
+            $lineStart = $cleanText.Length
+            $index++
+            while ($heredocDelimiters.Count -gt 0) {
+                $bodyPattern = [regex]::new('\G(?s:.*?)^[ \t]*' + [regex]::Escape($heredocDelimiters.Dequeue()) + '[ \t]*\r?$', 'Multiline')
+                $bodyMatch = $bodyPattern.Match($CommandText, $index)
+                if ($bodyMatch.Success) { $index += $bodyMatch.Length }
+            }
+            continue
+        }
+        if ($character -eq $escapeCharacter -and ($openQuote -ne [char]39 -or $isAnsiQuote) -and $nextCharacter -ne [char]0) {
+            $continuationMatch = $lineContinuationPattern.Match($CommandText, $index + 1)
+            if ($isOutsideQuotes -and $continuationMatch.Success) {
+                [void]$cleanText.Append(' ')
+                $index += 1 + $continuationMatch.Length
+                continue
+            }
+            if ($nextCharacter -ne "`n") {
+                $isEscapedQuote = $isOutsideQuotes -and $nextCharacter -in [char]39, [char]34
+                if (-not $isEscapedQuote) { [void]$cleanText.Append($character).Append($nextCharacter) }
+                $index += 2
+                $escapedEnd = $index
+                continue
+            }
+        }
+        if ($isPowerShell -and $isOutsideQuotes) {
+            $skippedMatch = $powerShellSkippedPattern.Match($CommandText, $index)
+            if ($skippedMatch.Success) {
+                [void]$cleanText.Append($(if ($character -eq '@') { "''" } else { ' ' }))
+                $index += $skippedMatch.Length
+                continue
+            }
+        }
+        if ($isOutsideQuotes -and $character -eq '#' -and $index -ne $escapedEnd -and ($index -eq 0 -or [char]::IsWhiteSpace($CommandText[$index - 1]) -or $CommandText[$index - 1] -in ';', '|', '&', '(' -or ($isPowerShell -and $CommandText[$index - 1] -in '{', '}', ')'))) {
+            $lineEnd = $CommandText.IndexOf("`n", $index)
+            if ($lineEnd -lt 0) { break }
+            $index = $lineEnd
+            continue
+        }
+        if (-not $isPowerShell -and $character -eq '<') {
+            $heredocMatch = $heredocStartPattern.Match($CommandText, $index)
+            $lineText = $cleanText.ToString($lineStart, $cleanText.Length - $lineStart)
+            if ($heredocMatch.Success -and ($isOutsideQuotes -or ($openQuote -eq [char]34 -and $lineText -match '\$\([^)]*$'))) {
+                $index += $heredocMatch.Length
+                $restOfLine = $restOfLinePattern.Match($CommandText, $index).Value
+                if ("$lineText $restOfLine" -notmatch $shellWordPattern) { $heredocDelimiters.Enqueue($heredocMatch.Groups[2].Value) }
+                [void]$cleanText.Append('<<').Append($heredocMatch.Groups[2].Value)
+                continue
+            }
+        }
+        if ($isOutsideQuotes) {
+            if ($character -in [char]39, [char]34) {
+                $openQuote = $character
+                $isAnsiQuote = -not $isPowerShell -and $character -eq [char]39 -and $index -gt 0 -and $index -ne $escapedEnd -and $CommandText[$index - 1] -eq '$'
+            }
+        } elseif ($character -eq $openQuote) {
+            $openQuote = [char]0
+        }
+        [void]$cleanText.Append($character)
+        $index++
+    }
+    return $cleanText.ToString()
+}
+
+function ConvertTo-CommandSegments {
+    param([string]$CommandText, [string]$ToolName)
+
+    $isPowerShell = $ToolName -eq 'PowerShell'
+    $escapeCharacter = if ($isPowerShell) { [char]96 } else { [char]92 }
+    $isAnsiQuote = $false
     $segments = [System.Collections.Generic.List[object]]::new()
     $words = [System.Collections.Generic.List[string]]::new()
     $word = [System.Text.StringBuilder]::new()
@@ -80,11 +176,21 @@ function ConvertTo-CommandSegments {
     for ($index = 0; $index -lt $CommandText.Length; $index++) {
         $character = $CommandText[$index]
         if ($openQuote -ne [char]0) {
-            if ($character -eq $openQuote) { $openQuote = [char]0 } else { [void]$word.Append($character) }
+            $isEscapePair = ($openQuote -eq [char]34 -or $isAnsiQuote) -and $character -eq $escapeCharacter -and $index + 1 -lt $CommandText.Length -and $CommandText[$index + 1] -in $openQuote, $escapeCharacter
+            if ($isEscapePair) {
+                if ($CommandText[$index + 1] -eq $escapeCharacter) { [void]$word.Append($character) }
+                [void]$word.Append($CommandText[$index + 1])
+                $index++
+            } elseif ($character -eq $openQuote) {
+                $openQuote = [char]0
+            } else {
+                [void]$word.Append($character)
+            }
             continue
         }
         if ($character -eq [char]39 -or $character -eq [char]34) {
             $openQuote = $character
+            $isAnsiQuote = -not $isPowerShell -and $character -eq [char]39 -and $index -gt 0 -and $CommandText[$index - 1] -eq '$' -and ($index -lt 2 -or $CommandText[$index - 2] -ne '\')
             $hasWord = $true
             continue
         }
@@ -192,12 +298,46 @@ function Read-GitGlobalOptions {
     return [pscustomobject]@{ SubcommandIndex = $wordIndex; Directory = $directory }
 }
 
+function Get-ShellCommandText {
+    param([string[]]$Words)
+
+    for ($wordIndex = 1; $wordIndex -lt $Words.Count - 1; $wordIndex++) {
+        if ($Words[$wordIndex] -cmatch '^-[A-Za-z]*c[A-Za-z]*$') {
+            return Remove-NonCommandText -CommandText ($Words[($wordIndex + 1)..($Words.Count - 1)] -join ' ') -ToolName 'Bash'
+        }
+    }
+    return ''
+}
+
 function Get-GitSegments {
-    param([object[]]$Segments)
+    param([object[]]$Segments, [int]$Depth = 0)
 
     foreach ($segment in $Segments) {
         $words = @(Get-CommandWords -Words $segment.Words)
-        if ((Get-CommandName $words[0]) -ne 'git') { continue }
+        $wrapperName = Get-CommandName $words[0]
+        if ($wrapperName -in $wrapperNames) {
+            $isCommandPosition = $wrapperName -ne 'find'
+            for ($wordIndex = 1; $wordIndex -lt $words.Count; $wordIndex++) {
+                if ($wrapperName -eq 'find' -and $words[$wordIndex] -cin $findExecFlagNames) {
+                    $isCommandPosition = $true
+                    continue
+                }
+                if (-not $isCommandPosition) { continue }
+                $wrappedName = Get-CommandName $words[$wordIndex]
+                if ($wrappedName -in 'git', 'bash', 'sh') {
+                    $words = @($words[$wordIndex..($words.Count - 1)])
+                    break
+                }
+                if ($wrappedName -in $textArgumentCommandNames) { $isCommandPosition = $false }
+            }
+        }
+        $commandName = Get-CommandName $words[0]
+        if ($commandName -in 'bash', 'sh' -and $Depth -lt 2) {
+            $innerText = Get-ShellCommandText -Words $words
+            if ($innerText) { Get-GitSegments -Segments (ConvertTo-CommandSegments -CommandText $innerText -ToolName 'Bash') -Depth ($Depth + 1) }
+            continue
+        }
+        if ($commandName -ne 'git') { continue }
         $options = Read-GitGlobalOptions -Words $words
         if (-not $options) { continue }
         $restWords = @(if ($options.SubcommandIndex + 1 -lt $words.Count) { $words[($options.SubcommandIndex + 1)..($words.Count - 1)] })
@@ -300,6 +440,28 @@ function Get-EditedText {
     return $editedText
 }
 
+function Get-PowerShellInputTexts {
+    param([object[]]$Segments)
+
+    for ($segmentIndex = 0; $segmentIndex -lt $Segments.Count; $segmentIndex++) {
+        $words = @(Get-CommandWords -Words $Segments[$segmentIndex].Words)
+        if ((Get-CommandName $words[0]) -notin 'pwsh', 'powershell') { continue }
+        $wordIndex = 1
+        while ($wordIndex -lt $words.Count) {
+            if ($words[$wordIndex] -match $powerShellValueSwitchPattern) { $wordIndex += 2 }
+            elseif ($words[$wordIndex] -match $powerShellSwitchPattern) { $wordIndex++ }
+            else { break }
+        }
+        $argumentWord = if ($wordIndex -lt $words.Count) { $words[$wordIndex] } else { '' }
+        $readsStandardInput = -not $argumentWord -or $argumentWord -eq '-' -or ($argumentWord -match $standardInputSwitchPattern -and $words[$wordIndex + 1] -eq '-')
+        if ($readsStandardInput -and $Segments[$segmentIndex].AfterPipe -and $segmentIndex -gt 0) {
+            $Segments[$segmentIndex - 1].Words -join ' '
+        } elseif ($argumentWord -match '\s') {
+            $argumentWord
+        }
+    }
+}
+
 function Test-AliasGuard {
     $aliasDefinitions = @{}
     foreach ($builtInAlias in Get-Alias) { $aliasDefinitions[$builtInAlias.Name] = $builtInAlias.Definition }
@@ -314,10 +476,18 @@ function Test-AliasGuard {
         $definedNames.AddRange([string[]]@(Get-DefinedFunctionNames -Text ([string]$toolInput.command) -UseAst $true))
         $paramCaseText = [string]$toolInput.command
     } elseif ($toolName -eq 'Bash') {
-        $commandText = [string]$toolInput.command
-        if ($commandText -notmatch $powerShellContextPattern) { return }
-        if ($commandText -notmatch $inlinePowerShellPattern) { return }
-        $definedNames.AddRange([string[]]@(Get-DefinedFunctionNames -Text $commandText -UseAst $false))
+        $bashText = Remove-NonCommandText -CommandText ([string]$toolInput.command) -ToolName 'Bash'
+        if ($bashText -notmatch $powerShellContextPattern) { return }
+        foreach ($inlineMatch in [regex]::Matches($bashText, $inlinePowerShellPattern)) {
+            $definedNames.AddRange([string[]]@(Get-DefinedFunctionNames -Text $inlineMatch.Groups['text'].Value -UseAst $false))
+        }
+        $bashSegments = ConvertTo-CommandSegments -CommandText $bashText -ToolName 'Bash'
+        foreach ($inputText in (Get-PowerShellInputTexts -Segments $bashSegments)) {
+            $definedNames.AddRange([string[]]@(Get-DefinedFunctionNames -Text $inputText -UseAst $false))
+        }
+        foreach ($heredocMatch in [regex]::Matches($bashText, $powerShellHeredocPattern)) {
+            $definedNames.AddRange([string[]]@(Get-DefinedFunctionNames -Text $heredocMatch.Groups['body'].Value -UseAst $false))
+        }
     } elseif ($toolName -eq 'Write') {
         if ([string]$toolInput.file_path -notmatch $powerShellFilePattern) { return }
         $definedNames.AddRange([string[]]@(Get-DefinedFunctionNames -Text ([string]$toolInput.content) -UseAst $true))
@@ -423,15 +593,10 @@ function Test-SedGuard {
         $words = @(Get-CommandWords -Words $segment.Words)
         $firstName = Get-CommandName $words[0]
         if ($firstName -in 'bash', 'sh' -and $Depth -lt 2) {
-            for ($shellIndex = 1; $shellIndex -lt $words.Count - 1; $shellIndex++) {
-                if ($words[$shellIndex] -cmatch '^-[A-Za-z]*c[A-Za-z]*$') {
-                    $innerText = ($words[($shellIndex + 1)..($words.Count - 1)]) -join ' '
-                    Test-SedGuard -Segments (ConvertTo-CommandSegments -CommandText $innerText) -Depth ($Depth + 1)
-                    break
-                }
-            }
+            $innerText = Get-ShellCommandText -Words $words
+            if ($innerText) { Test-SedGuard -Segments (ConvertTo-CommandSegments -CommandText $innerText -ToolName 'Bash') -Depth ($Depth + 1) }
         }
-        $isWrapped = $firstName -in $sedWrapperNames
+        $isWrapped = $firstName -in $wrapperNames
         for ($sedIndex = 0; $sedIndex -lt $words.Count; $sedIndex++) {
             if ((Get-CommandName $words[$sedIndex]) -ne 'sed') { continue }
             if ($sedIndex -gt 0 -and -not $isWrapped) { continue }
@@ -481,6 +646,11 @@ function Get-CommitMessageTexts {
                 $texts.Add($Matches[1])
             } elseif ($word -cmatch '^-m(.+)$') {
                 $texts.Add($Matches[1])
+            } elseif ($word -ceq '--trailer') {
+                if ($hasNextWord) { $texts.Add(($words[$wordIndex + 1] -replace '^([\w-]+)\s*=', '$1:')) }
+                $wordIndex++
+            } elseif ($word -cmatch '^--trailer=(.*)$') {
+                $texts.Add(($Matches[1] -replace '^([\w-]+)\s*=', '$1:'))
             } elseif ($word -ceq '--file' -or $word -ceq '-F') {
                 if ($hasNextWord) {
                     $fileText = Read-CommitMessageFile -PathText $words[$wordIndex + 1] -GitDirectory $commitSegment.Directory -WorkingDirectory $WorkingDirectory
@@ -493,7 +663,7 @@ function Get-CommitMessageTexts {
             }
         }
     }
-    foreach ($heredocMatch in [regex]::Matches($CommandText, '(?ms)<<-?[ \t]*([''"]?)([A-Za-z_]\w*)\1[^\r\n]*\r?\n(?<body>.*?)^[ \t]*\2[ \t]*\r?$')) {
+    foreach ($heredocMatch in [regex]::Matches($CommandText, '(?ms)<<-?[ \t]*([''"]?)([A-Za-z_][\w.-]*)\1[^\r\n]*\r?\n(?<body>.*?)^[ \t]*\2[ \t]*\r?$')) {
         $texts.Add($heredocMatch.Groups['body'].Value)
     }
     foreach ($hereStringMatch in [regex]::Matches($CommandText, '(?ms)@([''"])[ \t]*\r?\n(?<body>.*?)^\1@')) {
@@ -556,7 +726,7 @@ try {
     $commandText = [string]$toolInput.command
     if ([string]::IsNullOrWhiteSpace($commandText)) { exit 0 }
 
-    $commandSegments = ConvertTo-CommandSegments -CommandText $commandText
+    $commandSegments = ConvertTo-CommandSegments -CommandText (Remove-NonCommandText -CommandText $commandText -ToolName $toolName) -ToolName $toolName
     if ($ruleFamily -eq 'git') { Test-GitGuard -Segments $commandSegments }
     if ($ruleFamily -eq 'sed') { Test-SedGuard -Segments $commandSegments }
     if ($ruleFamily -eq 'attr') { Test-AttributionGuard -Segments $commandSegments }

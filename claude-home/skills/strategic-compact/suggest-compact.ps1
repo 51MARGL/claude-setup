@@ -39,6 +39,7 @@ function Get-LastContextTokenCount {
                 } catch {
                     continue
                 }
+                if ($entry.subtype -eq 'compact_boundary') { return 0 }
                 if ($entry.isSidechain) { continue }
                 $usage = $entry.message.usage
                 if (-not $usage) { continue }
@@ -82,7 +83,8 @@ try {
 
     $windowTokens = Get-PositiveIntegerSetting -Value $env:COMPACT_CONTEXT_WINDOW -Default 1000000
     $thresholdPercent = Get-PositiveIntegerSetting -Value $env:COMPACT_CONTEXT_PERCENT -Default 15
-    $reminderStepPercent = 10
+    $reminderStepPercent = 5
+    $resetDropPercent = 20
 
     $stateDirectory = Join-Path $env:USERPROFILE '.claude\cache\strategic-compact'
     if (-not (Test-Path -LiteralPath $stateDirectory)) {
@@ -100,21 +102,22 @@ try {
 
     $contextTokens = $null
     $reportedWindowTokens = $null
-    if ($snapshot) {
-        $percent = [int][Math]::Floor([double]$snapshot.usedPercentage)
-        if ($snapshot.usedTokens -and $snapshot.totalTokens) {
-            $contextTokens = [int64]$snapshot.usedTokens
-            $reportedWindowTokens = [int64]$snapshot.totalTokens
-        }
-    } else {
+    if ($snapshot -and $snapshot.usedTokens -and $snapshot.totalTokens) {
+        $contextTokens = [int64]$snapshot.usedTokens
+        $reportedWindowTokens = [int64]$snapshot.totalTokens
+    } elseif (-not $snapshot) {
         $staleSnapshot = Get-StatusLineSnapshot -SnapshotFile $snapshotFile -MaximumAgeMinutes 5000000
         if ($staleSnapshot -and $staleSnapshot.totalTokens -and [int64]$staleSnapshot.totalTokens -gt 0) {
             $windowTokens = [int64]$staleSnapshot.totalTokens
         }
         $contextTokens = Get-LastContextTokenCount -TranscriptPath $payload.transcript_path
         if ($contextTokens -le 0) { exit 0 }
-        $percent = [int][Math]::Floor($contextTokens * 100 / $windowTokens)
         $reportedWindowTokens = $windowTokens
+    }
+    $percent = if ($null -ne $contextTokens) {
+        [int][Math]::Floor($contextTokens * 100 / $reportedWindowTokens)
+    } else {
+        [int][Math]::Floor([double]$snapshot.usedPercentage)
     }
 
     $stateFile = Join-Path $stateDirectory ($safeSessionId + '.json')
@@ -136,12 +139,14 @@ try {
     if ($percent -lt $thresholdPercent) { exit 0 }
 
     $currentLevel = $thresholdPercent + $reminderStepPercent * [int][Math]::Floor(($percent - $thresholdPercent) / $reminderStepPercent)
-    if ($currentLevel -le $lastReportedLevel) { exit 0 }
+    $isLargeDrop = $lastReportedLevel - $currentLevel -ge $resetDropPercent
+    if ($currentLevel -le $lastReportedLevel -and -not $isLargeDrop) { exit 0 }
 
     $utf8NoBom = New-Object System.Text.UTF8Encoding($false)
     $temporaryStateFile = $stateFile + '.tmp'
     [System.IO.File]::WriteAllText($temporaryStateFile, (@{ lastReportedLevel = $currentLevel } | ConvertTo-Json -Compress), $utf8NoBom)
     Move-Item -LiteralPath $temporaryStateFile -Destination $stateFile -Force
+    if ($isLargeDrop) { exit 0 }
 
     $tokenDetail = ''
     if ($null -ne $contextTokens -and $null -ne $reportedWindowTokens) {

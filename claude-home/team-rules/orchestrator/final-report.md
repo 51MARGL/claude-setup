@@ -2,9 +2,17 @@
 
 Read this file before you print the final report.
 
-Never print this report, or the verdict `READY TO COMMIT`, while a finding in `findings.md` has the
-status `open`. Show the non-blocking dialog first. See "The non-blocking dialog" in
-`orchestrator/findings.md`.
+When a finding in `findings.md` has the status `open`, show the non-blocking dialog before this
+report. See "The non-blocking dialog" in `orchestrator/findings.md`. Print the report with an `open`
+finding only in these cases, and show no dialog:
+
+1. The user chose "stop the chain". The verdict is `NEEDS WORK`.
+2. The chain is blocked: an agent reported a block, or a failure that it could not fix. The verdict
+   is `BLOCKED`.
+3. The workflow is `review` in local mode, with no fix pass. The verdict is `NEEDS WORK` when a
+   blocking finding is `open`. Otherwise it is `READY TO COMMIT`. Leave out the "Commit" section.
+
+Never use the verdict `READY TO COMMIT` or `COMMITTED` while a blocking finding is `open`.
 
 ```
 ORCHESTRATION: <workflow>
@@ -29,7 +37,7 @@ Findings not fixed
 
 Non-blocking findings
 ---------------------
-<each acknowledged finding: path:line, the defect, and the example>
+<each acknowledged finding, and each open one in the 3 cases above: path:line, the defect, and the example>
 
 New to the repo
 ---------------
@@ -45,12 +53,23 @@ Committed: <commit hash | not committed — the user did not ask>
 Verdict: <COMMITTED | READY TO COMMIT | NEEDS WORK | BLOCKED>
 ```
 
-Print the report first, then check gate D. Build the report from `state.md` and `findings.md`. Take "Findings
-not fixed" and "Non-blocking findings" from `findings.md`. "Non-blocking findings" lists each
-`acknowledged` finding with its `path:line`, the defect, and the example. Take "New to the repo"
-from `state.md`. End with one next action the user can do in under two minutes, by rule 13 of the
-output style. The gate block (the three lines from "How to ask" in `compact-gates.md`) replaces that
-next-action line.
+Build the report from `state.md` and `findings.md`. Take "Findings not fixed" and "Non-blocking
+findings" from `findings.md`. "Non-blocking findings" lists each `acknowledged` finding, and each
+`open` one in the 3 cases above, with its `path:line`, the defect, and the example. Take "New to the
+repo" from `state.md`.
 
-When the user says "commit" after the report, the commit step prints `Committed: <hash>` as the end
-of its result, then the end line. The `Committed:` line of the report then holds that hash.
+## The end of the report
+
+A change is not committed when the chain made it and no commit holds it. Use the first row that fits:
+
+1. A change is not committed and the verdict is `READY TO COMMIT`: end with `Next: say "commit".`
+   Print no gate block.
+2. The verdict is `NEEDS WORK` or `BLOCKED`, also with nothing to commit: end with one next action
+   for the open problem. Print no gate block.
+3. Otherwise, nothing is left to commit: check gate D. The gate block (see "How to ask" in `compact-gates.md`)
+   replaces the next-action line. With no gate block, end with one next action.
+
+Each next action takes the user under two minutes, by rule 13 of the output style.
+
+When the user says "commit" after the report, run the commit step. Then print `Committed: <hash>`
+first. Then check gate D, and print the gate block or the end line.
