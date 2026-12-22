@@ -140,9 +140,9 @@ Rules for the handoff:
   Name the same path in the `planner` handoff. Never copy the note. Tell `planner` that the
   `Files read` list holds the reads of `architect`. Name `<scratchpad>\orchestrate\` as the output
   folder in the `planner` handoff. `planner` writes the plan files there.
-- Name the sibling that the new code must match. Tell the implementer to copy the sibling pattern,
-  or to use a different pattern in both the new code and the sibling. Never allow a new pattern in
-  the new code only. Why: the code keeps one way to do each thing.
+- Name the sibling that the new code must match. Tell the implementer to copy the sibling pattern.
+  Allow a different pattern only when a decision in the plan names it. Then the implementer changes
+  the sibling to that pattern too. Why: the code keeps one way to do each thing.
 - Put the files in the task scope in **Constraints**, and tell the agent to change no other file,
   except a sibling that it aligns by the rule above.
 
@@ -166,7 +166,8 @@ Then: <agent> — <job>
 Omit an empty line, except the first line and `Then:`. At a stop, print no `Then:` line. Then update
 `state.md` with the Edit tool. Put these items in it: the step, the next gate and its reread list,
 the next step file of `steps/`, the decisions, each `New to the repo:` line, the files, the
-counts, the guards, and the open findings with `path:line`. `state.md` must hold every count, path,
+counts, the guards, the open findings with `path:line`, and the chunk done (k of m). Before a gate
+block, add the line `Next run: <agent> — <reason>`. `state.md` must hold every count, path,
 and caveat that the final report needs. Why: a compact can come first.
 
 Put the `state.md` Edit and the next `Agent` call in the same message. Do not spend a turn only on
@@ -197,8 +198,8 @@ When `architect` or `planner` returns one or more decisions, read
 so.
 
 When the agent returns no decision, run no round. Print `Decision round: no open decision.` as the
-`Open:` line of the step block. Round 1 comes after `architect`. Round 2 is step 3
-of the plan-confirm stop.
+`Open:` line of the step block. Gate A still applies after an `architect` run with no round. Round 1
+comes after `architect`. Round 2 is step 3 of the plan-confirm stop.
 
 ## The plan-confirm stop
 
@@ -223,12 +224,13 @@ The stop comes after `planner` in `feature`, `bugfix`, and `refactor`. In `custo
    lines. When `orchestrator/compact-gates.md` says to ask, print the three compact lines too.
 6. Stop. End the message with `Next: say "go" to start step <n>, or tell me a change.` When a gate
    block prints, the gate block replaces this line.
-7. On a change that adds no file and no phase, edit the plan files yourself. On any other change,
-   run `planner` again with the change, so that it writes the files again. Then print the plan again.
+7. On a change that adds no file and no phase, edit the plan files yourself. Then do steps 4 to 6
+   again. On any other change, run `planner` again with the change, so that it writes the files
+   again. Then do steps 1 to 6 again.
 
 ## Compact gates
 
-Only the user can run `/compact`. No agent can run it. This section holds the gates and the block.
+Only the user can run `/compact`. No agent can run it. This section holds the gates and the no-ask rule.
 `orchestrator/compact-gates.md` holds "How to decide", "How to ask", and "After a compact". `CLAUDE-MAIN.md` and
 the `strategic-compact` skill point here. Check for a compact gate after each step.
 
@@ -236,35 +238,40 @@ the `strategic-compact` skill point here. Check for a compact gate after each st
 
 In time order:
 
-1. **Gate A — the design is done.** It is the plan-confirm stop. It comes after the last design
-   step, and before the first implementer starts. The last design step is `planner` in `feature`,
-   `bugfix`, and `refactor`. Never put the gate between `architect` and `planner`, because the plan
-   needs the design note. The decision rounds are part of the design stage. Gate A comes after the
-   last round.
-2. **Gate B — the code is done.** After the last implementer step: after its test step, or after
-   the implementer step when the test step is skipped (Markdown-only diff). Also after each fix
-   pass: after its re-test. Also after the browser check step when that step runs. Gate B comes
-   before the next review step or `VERIFY` run. `reviewer` reads the diff from disk.
+1. **Gate A — the design.** Check it at 2 moments:
+   - Between two design agents: `architect` or `planner` ended, and `architect`, `Explore`, or
+     `planner` starts next. When there are decisions, ask all of them first. Then check the gate once.
+   - Each time the plan prints, also after a small edit. The first print is the plan-confirm stop.
+
+   `design-note.md`, the plan files, and `state.md` are on disk, and `planner` reads the note there.
+2. **Gate B — the code.** After each implementer chunk when another chunk follows, before that
+   chunk. After the last implementer step: after its test step, or after the implementer step when
+   the test step is skipped (Markdown-only diff). Also after each fix pass: after its re-test. Also
+   after the browser check step when that step runs. Gate B comes before the next review step or
+   `VERIFY` run. The next agent reads the plan file or the diff from disk.
 3. **Gate C — the findings are written.** At each findings question, after the round is in
    `findings.md`. Also after a review step or a `VERIFY` run with no blocking finding, before the
    docs step. The fix pass reads `findings.md`, not the context.
-4. **Gate D — the task is done.** After the final report. The chain is done. A compact here drops
-   the context of the finished task before the next task or the commit. In `review`
-   pull-request mode, no gate applies.
+4. **Gate D — the task is done.** Always after the final report prints. When the chain has a
+   change to commit, only after the commit too. See `orchestrator/final-report.md`. The next task
+   does not need this context. In `review` pull-request mode, no gate applies.
 
 Gate B and gate C come again in each fix pass.
 
 The `test` workflow has no design step and no implementer. Gate A does not apply to it. Gate B applies only after the re-test of a fix pass.
+The `design` workflow has gate A only when `architect` runs again.
 
-### The block
+### The no-ask rule
 
 Never ask for a compact in the middle of one stage. This includes the time while a background agent
-runs, and the time before its report is in `state.md`. Why: the next step needs that context.
+runs, the time before its report is in `state.md`, and the time between two dialogs of one
+decision round. Why: the next step needs that context.
 
 ### How to decide and ask
 
-When the `[StrategicCompact]` hook printed a message since the last gate, read
-`~/.claude/team-rules/orchestrator/compact-gates.md`. Otherwise print no gate line.
+When the `[StrategicCompact]` hook printed a message since the last compact, or since the session
+start when no compact ran, read `~/.claude/team-rules/orchestrator/compact-gates.md`. Otherwise print
+no gate line.
 
 After a gate, when the user says "go" or "continue", read `~/.claude/team-rules/orchestrator/after-compact.md`.
 
@@ -282,9 +289,11 @@ Stop the chain and report, when:
 - The fix needs a behaviour change for existing callers, and nobody asked for it. Describe the
   choice and stop.
 
-Say which step stopped it and why, in one line. Then print the last step block. When findings
-caused the stop, print the findings table too. A stop asks no question, except the question after a
-fix pass. The decision round is not a stop.
+Say which step stopped it and why, in one line. Then print the last step block. When the user chose
+"stop the chain", or an agent reported a block or a failure that it could not fix, print the final
+report too. It lists each open finding. For each other stop, print the findings table when
+`findings.md` has an `open` finding. A stop asks no question, except the question after a fix pass.
+The decision round is not a stop.
 
 ## Final report
 

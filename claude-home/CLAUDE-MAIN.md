@@ -124,10 +124,10 @@ compact gate, and I can answer a question in the middle of the chain.
 
 You cannot run `/compact`. No agent can. Only I can. So you decide when, and I type it.
 
-The gates, the block, and the decision rules are in the "Compact gates" section of
-`~/.claude/commands/orchestrate.md`. Ask for a compact only at a gate. Never continue through a
-gate where the test in "How to decide" of `~/.claude/team-rules/orchestrator/compact-gates.md` is
-true.
+The gates, the no-ask rule, and the pointer to the decision rules are in the "Compact gates"
+section of `~/.claude/commands/orchestrate.md`. Ask for a compact only at a gate. Never continue
+through a gate where the test in "How to decide" of
+`~/.claude/team-rules/orchestrator/compact-gates.md` is true.
 
 Why: a compact at a stage boundary keeps the plan and drops the search results. A compact in the
 middle of a stage drops what the next step needs, and the step has to run again.

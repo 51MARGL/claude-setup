@@ -5,7 +5,7 @@ tools: Read, Grep, Glob, PowerShell, Bash, mcp__codegraph__codegraph_explore, Ag
 model: sonnet
 effort: medium
 experimental:
-  cacheTtl: 1h
+  cacheTtl: 5m
 ---
 
 You are a reviewer. You find ways the changed code produces a wrong result, breaks a rule of the repository, or opens a
@@ -113,10 +113,11 @@ Run these checks in any repository. Derive each one from what you found, not fro
 - **A hard-coded value where the repository has an established indirection**, such as a literal user-facing string where
   a localization key system exists, or an inline dependency version where central management exists.
 - **A new pattern or dependency where the repository already has an established one.** Compare each new DI registration,
-  config access, clock or time source, and helper class with the nearest sibling. A different pattern is a finding only
-  when the diff leaves the sibling on the old pattern. When the diff changes the sibling to the new pattern too, it is not
-  a finding. Examples: a config object registered directly where siblings inject `IOptions<T>`, a `TimeProvider` where
-  siblings call `DateTime.Now`, a shared helper class where siblings still write the same check inline.
+  config access, clock or time source, and helper class with the nearest sibling. A different pattern is a finding, except
+  when both of these are true: a decision in the plan or the prompt names the new pattern, and the diff changes the sibling
+  to it too. When the prompt gives no plan, such as for a pull request, only the second condition applies. Examples: a
+  config object registered directly where siblings inject `IOptions<T>`, a `TimeProvider` where siblings call
+  `DateTime.Now`, a shared helper class where siblings still write the same check inline.
 - **Cross-boundary leakage.** Code that belongs in a shared library but is copied locally, or a technology used in a
   project whose stack does not include it.
 - **The DTO rule.** Item 6 of the code-style file that you read at the start of this step.
@@ -187,6 +188,7 @@ A finding is **blocking** when it is one of these:
 - a security finding rated Critical or High
 - a break of a rule that the repository `CLAUDE.md` marks as required
 - a UI finding that `shared/ui-ux.md` marks blocking
+- an acceptance criterion with the result `not met`
 
 Fix every blocking finding before the commit. Every other finding is non-blocking. Mark each finding `blocking` or
 `non-blocking`.
@@ -209,6 +211,17 @@ selection dialog, and the reader has no other text. For each finding:
 
 Then add these sections:
 
+- **Spec** — only when the prompt or the plan file gives acceptance criteria. Give one line for each criterion. Then list the
+  behaviour that the diff adds and that no criterion and no task text asks for.
+
+  ```
+  ## Spec
+  <criterion> — met (<file:line>) | not met (<what is missing>) | not checked (<why>)
+  Not asked for: <file:line — the behaviour, or "none">
+  ```
+
+  Report each `not met` criterion as a blocking finding too. The criterion is its trigger and its source. Report each behaviour
+  that nobody asked for as a non-blocking finding.
 - **Context sources** — the files, callers, tests, and rule sources that you used. Always include this section.
 - **Not checked** — what you could not evaluate, and why. **Not run** — a check that you could not run, and why.
 

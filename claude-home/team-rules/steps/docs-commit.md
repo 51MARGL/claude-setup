@@ -27,6 +27,9 @@ Run it last, and only when the chain ends with no blocking finding open.
 4. Put the branch, the commit message, the pull-request title, and the commit hash or "not
    committed" in the final report.
 
+When the user says "commit" after the final report, run this step again. Quote those words as the
+`User request:` of item 3. Then follow "The end of the report" in `orchestrator/final-report.md`.
+
 Never tell it to push, amend, or force-push unless the user asked for that exact operation. If a
 commit hook fails, stop the chain and report the hook output. Never skip the hook.
 

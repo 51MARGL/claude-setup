@@ -44,6 +44,11 @@ $gitGlobalValueOptionNames = @('--git-dir', '--work-tree', '--namespace', '--con
 $gitGlobalShortFlagNames = @('-p', '-P')
 $powerShellPathFlagPattern = '(?i)^-(pa(t(h)?)?|l(i(t(e(r(a(l(p(a(t(h)?)?)?)?)?)?)?)?)?)?)$'
 $redirectionPattern = '^\d*>|^<'
+$lineContinuationPattern = [regex]'\G\r?\n'
+$powerShellSkippedPattern = [regex]'(?s)\G(?:<#.*?#>|@([''"])[ \t]*\r?\n(?:.*?\n)?\1@)'
+$heredocStartPattern = [regex]'\G(?<!<)<<-?[ \t]*([''"]?)\\?([A-Za-z_][\w.-]*)\1'
+$restOfLinePattern = [regex]'\G[^\r\n]*'
+$shellWordPattern = '(?:^|[\s;&|(/"''\\])(?:(?:ba)?sh|pwsh|powershell)(?:\.exe)?(?:$|[\s;&|)"''])'
 $maxNamePatternParts = 32
 $folderFileCountLimit = 5000
 $folderScanMilliseconds = 300
@@ -66,9 +71,94 @@ function Write-GuardLog {
     }
 }
 
-function ConvertTo-CommandSegments {
-    param([string]$CommandText)
+function Remove-NonCommandText {
+    param([string]$CommandText, [string]$ToolName)
 
+    $isPowerShell = $ToolName -eq 'PowerShell'
+    $escapeCharacter = if ($isPowerShell) { [char]96 } else { [char]92 }
+    $cleanText = [System.Text.StringBuilder]::new()
+    $heredocDelimiters = [System.Collections.Generic.Queue[string]]::new()
+    $openQuote = [char]0
+    $lineStart = 0
+    $escapedEnd = -1
+    $isAnsiQuote = $false
+    $index = 0
+    while ($index -lt $CommandText.Length) {
+        $character = $CommandText[$index]
+        $isOutsideQuotes = $openQuote -eq [char]0
+        $nextCharacter = if ($index + 1 -lt $CommandText.Length) { $CommandText[$index + 1] } else { [char]0 }
+
+        if ($character -eq "`n") {
+            [void]$cleanText.Append($character)
+            $lineStart = $cleanText.Length
+            $index++
+            while ($heredocDelimiters.Count -gt 0) {
+                $bodyPattern = [regex]::new('\G(?s:.*?)^[ \t]*' + [regex]::Escape($heredocDelimiters.Dequeue()) + '[ \t]*\r?$', 'Multiline')
+                $bodyMatch = $bodyPattern.Match($CommandText, $index)
+                if ($bodyMatch.Success) { $index += $bodyMatch.Length }
+            }
+            continue
+        }
+        if ($character -eq $escapeCharacter -and ($openQuote -ne [char]39 -or $isAnsiQuote) -and $nextCharacter -ne [char]0) {
+            $continuationMatch = $lineContinuationPattern.Match($CommandText, $index + 1)
+            if ($isOutsideQuotes -and $continuationMatch.Success) {
+                [void]$cleanText.Append(' ')
+                $index += 1 + $continuationMatch.Length
+                continue
+            }
+            if ($nextCharacter -ne "`n") {
+                $isEscapedQuote = $isOutsideQuotes -and $nextCharacter -in [char]39, [char]34
+                if (-not $isEscapedQuote) { [void]$cleanText.Append($character).Append($nextCharacter) }
+                $index += 2
+                $escapedEnd = $index
+                continue
+            }
+        }
+        if ($isPowerShell -and $isOutsideQuotes) {
+            $skippedMatch = $powerShellSkippedPattern.Match($CommandText, $index)
+            if ($skippedMatch.Success) {
+                [void]$cleanText.Append($(if ($character -eq '@') { "''" } else { ' ' }))
+                $index += $skippedMatch.Length
+                continue
+            }
+        }
+        if ($isOutsideQuotes -and $character -eq '#' -and $index -ne $escapedEnd -and ($index -eq 0 -or [char]::IsWhiteSpace($CommandText[$index - 1]) -or $CommandText[$index - 1] -in ';', '|', '&', '(' -or ($isPowerShell -and $CommandText[$index - 1] -in '{', '}', ')'))) {
+            $lineEnd = $CommandText.IndexOf("`n", $index)
+            if ($lineEnd -lt 0) { break }
+            $index = $lineEnd
+            continue
+        }
+        if (-not $isPowerShell -and $character -eq '<') {
+            $heredocMatch = $heredocStartPattern.Match($CommandText, $index)
+            $lineText = $cleanText.ToString($lineStart, $cleanText.Length - $lineStart)
+            if ($heredocMatch.Success -and ($isOutsideQuotes -or ($openQuote -eq [char]34 -and $lineText -match '\$\([^)]*$'))) {
+                $index += $heredocMatch.Length
+                $restOfLine = $restOfLinePattern.Match($CommandText, $index).Value
+                if ("$lineText $restOfLine" -notmatch $shellWordPattern) { $heredocDelimiters.Enqueue($heredocMatch.Groups[2].Value) }
+                [void]$cleanText.Append('<<').Append($heredocMatch.Groups[2].Value)
+                continue
+            }
+        }
+        if ($isOutsideQuotes) {
+            if ($character -in [char]39, [char]34) {
+                $openQuote = $character
+                $isAnsiQuote = -not $isPowerShell -and $character -eq [char]39 -and $index -gt 0 -and $index -ne $escapedEnd -and $CommandText[$index - 1] -eq '$'
+            }
+        } elseif ($character -eq $openQuote) {
+            $openQuote = [char]0
+        }
+        [void]$cleanText.Append($character)
+        $index++
+    }
+    return $cleanText.ToString()
+}
+
+function ConvertTo-CommandSegments {
+    param([string]$CommandText, [string]$ToolName)
+
+    $isPowerShell = $ToolName -eq 'PowerShell'
+    $escapeCharacter = if ($isPowerShell) { [char]96 } else { [char]92 }
+    $isAnsiQuote = $false
     $segments = [System.Collections.Generic.List[object]]::new()
     $words = [System.Collections.Generic.List[string]]::new()
     $word = [System.Text.StringBuilder]::new()
@@ -81,11 +171,21 @@ function ConvertTo-CommandSegments {
     for ($index = 0; $index -lt $CommandText.Length; $index++) {
         $character = $CommandText[$index]
         if ($openQuote -ne [char]0) {
-            if ($character -eq $openQuote) { $openQuote = [char]0 } else { [void]$word.Append($character) }
+            $isEscapePair = ($openQuote -eq [char]34 -or $isAnsiQuote) -and $character -eq $escapeCharacter -and $index + 1 -lt $CommandText.Length -and $CommandText[$index + 1] -in $openQuote, $escapeCharacter
+            if ($isEscapePair) {
+                if ($CommandText[$index + 1] -eq $escapeCharacter) { [void]$word.Append($character) }
+                [void]$word.Append($CommandText[$index + 1])
+                $index++
+            } elseif ($character -eq $openQuote) {
+                $openQuote = [char]0
+            } else {
+                [void]$word.Append($character)
+            }
             continue
         }
         if ($character -eq [char]39 -or $character -eq [char]34) {
             $openQuote = $character
+            $isAnsiQuote = -not $isPowerShell -and $character -eq [char]39 -and $index -gt 0 -and $CommandText[$index - 1] -eq '$' -and ($index -lt 2 -or $CommandText[$index - 2] -ne '\')
             $hasWord = $true
             continue
         }
@@ -652,6 +752,7 @@ function Get-IndexedFileCount {
     $statusCommand = (Get-Command codegraph.cmd -CommandType Application -ErrorAction Stop | Select-Object -First 1).Source
     $startInfo = [System.Diagnostics.ProcessStartInfo]::new($statusCommand)
     foreach ($argument in @('status', '--json', $IndexedRoot)) { $startInfo.ArgumentList.Add($argument) }
+    New-Item -ItemType Directory -Path $stateRoot -Force | Out-Null
     $startInfo.WorkingDirectory = $stateRoot
     $startInfo.RedirectStandardOutput = $true
     $startInfo.RedirectStandardError = $true
@@ -858,11 +959,12 @@ try {
     if ($Mode -eq 'post') {
         New-Item -ItemType Directory -Path $gateDirectory -Force | Out-Null
         New-Item -ItemType File -Path $openMarkerPath -Force | Out-Null
+        $queriedNames = @([regex]::Matches([string]$payload.tool_input.query, '[A-Za-z_][A-Za-z0-9_]*').Value | Where-Object { $_.Length -ge $symbolMinimumLength } | Select-Object -Unique)
+        if ($queriedNames.Count -gt 0) { Add-Content -LiteralPath $symbolsExploredPath -Value $queriedNames -Encoding utf8NoBOM }
         if (Test-Path -LiteralPath $symbolsDeniedPath) {
             Add-Content -LiteralPath $symbolsExploredPath -Value (Get-Content -LiteralPath $symbolsDeniedPath) -Encoding utf8NoBOM
             Remove-Item -LiteralPath $symbolsDeniedPath -Force
         }
-        Remove-Item -LiteralPath $symbolDeniesPath -Force -ErrorAction SilentlyContinue
         exit 0
     }
     if ($Mode -ne 'pre') { exit 0 }
@@ -893,7 +995,7 @@ try {
     } else {
         $commandText = [string]$toolInput.command
         if ($commandText -notmatch $commandPrefilterPattern) { exit 0 }
-        $commandSegments = ConvertTo-CommandSegments -CommandText $commandText
+        $commandSegments = ConvertTo-CommandSegments -CommandText (Remove-NonCommandText -CommandText $commandText -ToolName $toolName) -ToolName $toolName
         $segmentDirectories = Get-SegmentDirectories -Segments $commandSegments -WorkingDirectory $workingDirectory
         $contentSearch = Get-SearchSegmentWords -Segments $commandSegments -SegmentDirectories $segmentDirectories
         $searchCommandWord = $null
@@ -960,7 +1062,7 @@ try {
             $denyReason += " This hook blocked a search for these symbol names: $($blockedSymbolNames -join ', '). Call ``codegraph_explore`` with these names. Add the file names when you know them. After one CodeGraph call, a search for the same names runs."
             $denyReason += if ($remainingDenies -gt 0) { " After $remainingDenies more blocked symbol searches, this hook lets the next symbol search run." } else { ' This hook lets the next symbol search run.' }
         } else {
-            $denyReason += ' After one CodeGraph call, this hook lets a search for text that is not a symbol name run. A search for a symbol name runs only after a CodeGraph call for that name.'
+            $denyReason += ' After one CodeGraph call, this hook lets a search for text that is not a symbol name run. It can block one more search, for a symbol name that no CodeGraph call named.'
             $denyReason += if ($remainingDenies -gt 0) { " After $remainingDenies more blocked searches, this hook lets all searches run." } else { ' This hook lets the next search run.' }
         }
     } else {

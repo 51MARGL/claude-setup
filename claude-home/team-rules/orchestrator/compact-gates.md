@@ -1,39 +1,62 @@
 # Compact gates: decide and ask
 
-Read this file when the `[StrategicCompact]` hook printed a message since the last gate. The gates
-and the block are in "Compact gates" of `orchestrate.md`.
+Read this file when the `[StrategicCompact]` hook printed a message since the last compact, or since
+the session start when no compact ran. The gates and the no-ask rule are in "Compact gates" of
+`orchestrate.md`.
 
 ## How to decide
 
-Ask for a compact at a gate only when both of these are true. Otherwise continue and say nothing.
+At gates A to C, ask for a compact only when both of these are true. Otherwise continue and say
+nothing.
 
-1. The `[StrategicCompact]` hook printed a message since the last gate. Use the latest message
-   since the last gate. Take C, the context size, from the `(Nk of ...)` part of the message. The
-   hook prints a message when the context reaches 15% of the window, and again at each further
-   10%.
-2. (C - F) x T >= 20 x F.
-   - F is the floor after a compact: the value in `state.md`, or 105k when none.
-   - T is the number of main-session turns left: about 3 for each remaining step, plus 3 for each
-     expected fix pass.
+1. The `[StrategicCompact]` hook printed a message since the last compact, or since the session
+   start when no compact ran. Use the latest such message. Take C, the context size, from the
+   `(Nk of ...)` part of the message. The hook prints a message when the context reaches 15% of the
+   full context window, and again at each further 5%.
+2. (C - F) x T >= 40 x F.
+   - F is the floor after a compact: 90k.
+   - T is the number of main-session turns left: about 4 for each remaining step, plus 4 for each
+     expected fix pass. A chunk counts as a step.
 
-Gate D uses only condition 1.
+A declined compact does not silence a later gate, and the same gate asks again when the plan prints
+again.
 
-Why 20: the main session writes the 1h cache at 2x and reads it at 0.1x. Example: C = 166k and
-F = 105k give T >= 35.
+Gate D uses only this condition: the hook printed a message since the last compact, or since the
+session start when no compact ran. A message that the user declined counts too. Why: the task is
+done, so the next task does not need this context.
 
-Write F and T into `state.md` at each gate. After a compact, record the real context size as F.
+Why 40: the main session writes the 1h cache at 2x of the input price and reads it at 0.05x.
+2 / 0.05 is 40. The prices are from Opus 5.6: input 4, 1-hour write 8, and read 0.20. Example:
+C = 200k and F = 90k give T >= 33.
+
+Write T into `state.md` at each gate.
+
+## Gate A between two design agents
+
+The 2 moments are in gate A of "Compact gates" in `orchestrate.md`. Before the check between two
+design agents, write the answers of the round, when one ran, and the `Next run:` line into
+`state.md`. "go" starts that run. Never put a gate between two dialogs of one round. When no design
+agent and no plan print comes next, there is no gate.
 
 ## How to ask
 
-Print these three lines, then stop and wait for the user. The third line is the end line.
+Print these three lines, then stop and wait for the user. The third line is the end line. At gates A
+to C, use this block:
 
 ```
-Compact gate <A|B|C|D>: <gate name> — <the reason in one clause>
+Compact gate <A|B|C>: <gate name> — <the reason in one clause>
 Run: /compact Keep: <the facts the next step needs, one line>
 Next: run the /compact line, then say "go". I resume at step <n> of <N>.
 ```
 
-At gate D, the third line is `Next: run the /compact line. Then say "commit", or start a new task.`
+At gate D, use this block:
+
+```
+Compact gate D: the task is done — <the reason in one clause>
+For more work on this task: /compact Keep: <the facts the next step needs, one line>
+Next: run /clear for a new task, or the /compact line for this task.
+```
+
 Print no gate line when you do not ask.
 
 The `Keep:` line is the focus text for `/compact`. Put the full path of `state.md` first, then the

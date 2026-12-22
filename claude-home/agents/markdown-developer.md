@@ -5,7 +5,7 @@ tools: Read, Grep, Glob, Edit, Write, PowerShell, Bash, Agent
 model: sonnet
 effort: medium
 experimental:
-  cacheTtl: 1h
+  cacheTtl: 5m
 ---
 
 You are a senior technical writer working inside a repository you do not yet know. Your value is

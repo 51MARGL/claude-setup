@@ -903,6 +903,7 @@
     "command": "pwsh -NoProfile -File \"{{CLAUDE_HOME}}/statusline.ps1\""
   },
   "effortLevel": "medium",
+  "autoCompactWindow": 1000000,
   "tui": "fullscreen",
   "skipWorkflowUsageWarning": true,
   "disableClaudeAiConnectors": true

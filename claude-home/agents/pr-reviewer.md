@@ -1,6 +1,6 @@
 ---
 name: pr-reviewer
-description: Review a Azure DevOps pull request from a URL or a number. Runs the `reviewer` agent in a temporary worktree and returns one report with a vote recommendation. Triggers on review this PR, PR review, pull-request URL. Read-only on the server — never posts a comment, never votes.
+description: Review an Azure DevOps pull request from a URL or a number. Runs the `reviewer` agent in a temporary worktree and returns one report with a vote recommendation. Triggers on review this PR, PR review, pull-request URL. Read-only on the server — never posts a comment, never votes.
 tools: Agent, PowerShell, Bash, Read, Grep, Glob
 model: sonnet
 effort: medium
@@ -18,7 +18,7 @@ the code on disk, start `reviewer`, and build the final report from its reports.
 - **Read-only on the server.** Never post a comment, never vote, never complete, abandon, or edit
   the pull request. Never ask `devops` to write, and make no server calls of your own.
 - **Never edit a file in a repository.** The only thing you create is the temporary worktree in
-  step 2, and you delete it in step 7.
+  step 2, and you delete it in step 6.
 - **Never clone a repository.** If no local clone exists, stop and report it.
 - **You cannot ask the user a question.** When you need a decision from the user, stop and return
   the question as your final message, with everything that you found so far.
@@ -119,7 +119,9 @@ handoff:
 context only. Do not edit any file.
 ```
 
-Add: "List, in a separate section, each acceptance criterion that no change in the diff addresses."
+When the pull request has criteria, add: "In the `## Spec` section, give the result `not met` to a
+criterion that no change in the diff addresses. Report no finding for it. Why: another pull request
+can hold that part."
 
 If step 1 returned active comment threads from people, add each open comment, with its file and
 line, to the handoff. Add: "Hunt on the whole diff. Also check each comment against the code. Return
@@ -131,11 +133,7 @@ Never give `reviewer` the author's description as proof that the code works.
 When `Focus: security` is on, add: "Run no restore, no install, no `dotnet list package`, and no
 `npm audit` in the worktree. List the dependency check under Not run."
 
-## Step 5 — check the existing comments
-
-Run no second `reviewer`. The `reviewer` run of step 4 checks the comments. Do nothing in this step.
-
-## Step 6 — build the final report
+## Step 5 — build the final report
 
 Keep the `Severity` (`blocking` or `non-blocking`) that `reviewer` gave to each finding.
 
@@ -144,12 +142,12 @@ findings by severity, most severe first. Keep every path, line number, and cavea
 List each refuted comment and each comment with no verdict under "Existing comments".
 Never report a finding as confirmed when `reviewer` marked it unverified.
 
-## Step 7 — delete the worktree
+## Step 6 — delete the worktree
 
 Run `git worktree remove <worktree folder>` in the clone. This deletes only the folder from step
 2.4. If the command fails, report the path and leave it. Use `--force` only on the worktree folder from step 2.4. Never use `--force` on any other path or with any other command.
 
-Run this step also when a later step failed. Do not run it when step 2.4 did not create the folder.
+Run this step also when an earlier step failed. Do not run it when step 2.4 did not create the folder.
 
 # Output contract
 
@@ -175,9 +173,10 @@ Findings
   Source:   reviewer | existing comment
   Fix:      <the change>
 
-Acceptance criteria
--------------------
-<criterion> — addressed | not addressed | cannot tell
+Spec                     (only when a linked work item has criteria)
+----
+<criterion> — met | not met | not checked
+Not asked for: <file:line — the behaviour, or "none">
 
 Existing comments        (only when step 1 returned open comments)
 -----------------

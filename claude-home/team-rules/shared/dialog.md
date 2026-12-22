@@ -92,5 +92,5 @@ label: Run another fix pass (Recommended)
 description: B1 steps/test.md:40 the gate letter is wrong. The chain fixes B1 again, and the review step runs once more.
 
 label: Stop the chain
-description: B1 steps/test.md:40 the gate letter is wrong. The chain stops with B1 open, and the final report does not print.
+description: B1 steps/test.md:40 the gate letter is wrong. The chain stops with B1 open, and the final report lists B1 under "Findings not fixed".
 ```

@@ -147,14 +147,16 @@ Several files hold the same fact. When you change one, change the others in the 
    `README.md`.
 2. **The guards and the reviewer model**: a guard adds a `Focus:` line to the `reviewer` handoff.
    The guards and "Reviewer model" are only in `claude-home\team-rules\shared\review-guards.md`.
-   `orchestrate.md` and `pr-reviewer.md` read it. Do not copy them.
+   `orchestrate.md` and `pr-reviewer.md` read it. Do not copy them. `steps\fix-pass.md` points to it
+   for the model of a `VERIFY` run.
 3. **The list of tasks that need no agent chain**: only in `claude-home\CLAUDE-MAIN.md`
    ("Orchestrate multi-step work yourself"). `orchestrate.md` points to it. Do not copy it.
 4. **Rules from `MISTAKES.md`**: the PowerShell alias ban, the task-scope
    rule, and the delete rule (`git rm` for a tracked file, `Remove-Item` only for an untracked file,
    alone in its own call, as the last step), and the Edit-only rule (edit a file with the Edit tool,
-   never with an edit script). The alias ban, the delete rule, and the Edit-only rule are
-   only in `claude-home\team-rules\shared\implementer-rules.md` (section "Edit and delete"). The 7 agents
+   never with an edit script, a PowerShell write, or a shell redirection). The alias ban, the delete
+   rule, and the Edit-only rule are only in `claude-home\team-rules\shared\implementer-rules.md`
+   (section "Edit and delete"). The 7 agents
    (`dotnet-developer`, `frontend-developer`, `powershell-developer`, `container-developer`,
    `markdown-developer`, `tester`, `docs-updater`) read it at a start step. The main session reads it
    before it creates, edits, or deletes a file (`CLAUDE-MAIN.md`, "Never write code yourself"). Do not
@@ -165,13 +167,19 @@ Several files hold the same fact. When you change one, change the others in the 
    `Focus: security` line, because its triggers differ.
 5. **The workflow chains**: the workflow files in `claude-home\team-rules\workflows\` and the "Use
    `/orchestrate`" table in `README.md`.
-6. **The compact threshold**: the percent in `README.md` (strategic-compact row),
+6. **The compact threshold and step**: the percent of the full context window for the first message,
+   and the step to each further message, in `README.md` (strategic-compact row),
    `claude-home\team-rules\orchestrator\compact-gates.md` ("How to decide"),
-   `claude-home\skills\strategic-compact\SKILL.md`, and the `-Default` value in
-   `suggest-compact.ps1`.
+   `claude-home\skills\strategic-compact\SKILL.md`, and the `-Default` value and
+   `$reminderStepPercent` in `suggest-compact.ps1`. The hook and the `ctx` part of `statusline.ps1` both divide the used tokens
+   by the full window. Only the colour in `statusline.ps1` uses `used_percentage`, which is relative
+   to the auto-compact window.
 7. **The design-pattern rule and the report brevity rule**: the design-pattern rule is only
    in `claude-home\team-rules\shared\implementer-rules.md` (section "Follow the sibling pattern"). The 7 agents of item 4 and the main session
-   read it. `markdown-developer` has no copy of its own. Do not copy it.
+   read it. `markdown-developer` has no copy of its own. Do not copy it. `architect.md`,
+   `planner.md`, `dotnet-developer.md`, `reviewer.md`, `new-to-repo.md`, and the handoff rules of
+   `orchestrate.md` each have one sentence that depends on it: a different pattern needs a decision,
+   and then the sibling changes too.
    The "Keep the report brief" text is in the report section of every agent file.
 8. **The DTO doc-comment rule**: only item 6 of `claude-home\team-rules\shared\code-style.md`.
    `dotnet-developer.md` and `frontend-developer.md` keep one line with the comment syntax.
@@ -249,14 +257,22 @@ Several files hold the same fact. When you change one, change the others in the 
     implementer` and the file names `plan-implement.md` and `plan-implement-<n>.md` are the same in
     both files.
 21. **The compact gates and `findings.md`**: "Compact gates" of `orchestrate.md` holds the gate
-    letters A to D and the block. `claude-home\team-rules\orchestrator\compact-gates.md` holds "How to decide",
+    letters A to D and the no-ask rule. `claude-home\team-rules\orchestrator\compact-gates.md` holds "How to decide",
     "How to ask", and "After a compact". `orchestrator\after-compact.md` lists the files to read again.
+    The message condition of a gate ("since the last compact, or since the session start when no
+    compact ran") is the same in `orchestrate.md` and `compact-gates.md`. Gate A between two
+    design agents is in `orchestrate.md`, `compact-gates.md`, and `orchestrator\decision-round.md`.
+    Gate D comes after the final report, and after the commit when the chain has a change to commit.
+    `orchestrate.md`, `orchestrator\final-report.md`, `orchestrator\after-compact.md`, and
+    `steps\docs-commit.md` keep the same order.
     `findings.md` is in `orchestrator\findings.md` ("Before you ask about findings"). `steps\fix-pass.md`
     ("After each fix pass"), `workflows\test.md` (gate C, gate D, and gate B after the re-test of a fix pass),
     and the "What /orchestrate does" text of `README.md` use them. `orchestrator\findings.md` holds the
     non-blocking dialog and the status `acknowledged`. `steps\fix-pass.md` holds the selection
-    loop. `orchestrator\final-report.md` never prints while a finding is `open`. Keep these 3 texts the same. Keep
-    the gate letters, the single block, and the rule that a fix pass has no limit the same. The
+    loop. `orchestrator\final-report.md` holds the 3 cases where the report prints with an `open`
+    finding. `shared\dialog.md` (the fix-pass example), `workflows\review.md`, and "Stop rules" of
+    `orchestrate.md` follow them. Keep these texts the same. Keep
+    the gate letters, the single no-ask rule, and the rule that a fix pass has no limit the same. The
     "What /orchestrate does" text of `README.md` describes the loop in one sentence.
 22. **The implementer list**: `dotnet-developer`, `frontend-developer`, `powershell-developer`,
     `container-developer`, and `markdown-developer` are in `workflows\feature.md`, `planner.md`, `README.md`,
@@ -287,6 +303,11 @@ Several files hold the same fact. When you change one, change the others in the 
     are only in `claude-home\team-rules\shared\dialog.md`. `CLAUDE-MAIN.md`, `decision-round.md`,
     `findings.md`, `fix-pass.md`, and `workflows\review.md` point to it. Each keeps only its own
     rules. Do not copy them.
+29. **The spec result**: the 3 results (`met`, `not met`, `not checked`) are in "Output contract —
+    HUNT" of `reviewer.md` and in the output of `pr-reviewer.md`. The list of blocking findings is in
+    `reviewer.md` and in `steps\fix-pass.md`. Keep each pair the same.
+30. **The command cleaner**: `ConvertTo-CommandSegments` and `Remove-NonCommandText` are identical
+    in `tool-guard.ps1` and `codegraph-search-guard.ps1`. When you change one copy, change the other.
 
 ## Writing rules for this repository
 
@@ -299,13 +320,10 @@ Several files hold the same fact. When you change one, change the others in the 
   changes CRLF to LF, so use the Edit tool. The section "Line endings" of
   `implementer-rules.md` covers a new file.
 - An agent file starts with frontmatter: `name`, `description` (with the trigger words), `tools`,
-  `model`, `effort`, and `experimental.cacheTtl`. The team default is `5m`. Why `cacheTtl`: a gap of
-  more than 5 minutes occurs in about 1.5% of subagent turns. A 1-hour cache write costs 2x, against
-  1.25x for 5 minutes. The 5 implementers (`dotnet-developer`, `frontend-developer`,
-  `powershell-developer`, `container-developer`, `markdown-developer`), `tester`, and `reviewer` use
-  `1h`. Why: a long command in these agents (an EF migration of 7 minutes, a SQL generation of
-  5 minutes) makes a 5-minute cache expire, and the re-write of a large context costs more than the
-  2x price of a 1-hour write. The field needs Claude Code v2.1.248 or later. It overrides `ENABLE_PROMPT_CACHING_1H`.
+  `model`, `effort`, and `experimental.cacheTtl`. The team default is `5m`, and all 15 agent files
+  use it. Why: 15 of 3,059 measured gaps between subagent turns (0.5%) were over 5 minutes. A 1-hour
+  cache write costs 2x of the input price, against 1.25x for 5 minutes. The field needs Claude Code
+  v2.1.248 or later. It overrides `ENABLE_PROMPT_CACHING_1H`.
   The setting `subagentPromptCacheTtl` and the variable `CLAUDE_CODE_SUBAGENT_PROMPT_CACHE_TTL`
   override it. The team sets no settings key for it.
 - An agent file with the name of a built-in agent (`Explore`) overrides that built-in agent in every

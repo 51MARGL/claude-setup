@@ -34,7 +34,8 @@ check gate C.
 
 ## The non-blocking dialog
 
-Show this dialog when a non-blocking finding is `open`. Do these steps:
+Show this dialog when a non-blocking finding is `open`. Do not show it in the 3 cases of
+`orchestrator/final-report.md`. Do these steps:
 
 1. Ask with `AskUserQuestion` and `multiSelect: true`. Use one option for each open non-blocking
    finding. Build the questions by `~/.claude/team-rules/shared/dialog.md`. When a question would

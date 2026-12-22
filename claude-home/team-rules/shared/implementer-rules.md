@@ -6,8 +6,12 @@ A file in the scratchpad directory needs no line-ending step and no self-check.
 
 ## Edit and delete
 
-- Edit an existing file only with the Edit tool. Never write a node, python, or sed script that
-  edits a file. Never use `sed -i`. Why: `sed -i` in Git Bash on Windows changes CRLF to LF.
+- Edit an existing file only with the Edit tool. Create a file with the Write tool. Never write a
+  node, python, sed, or PowerShell script that edits a file. Never write into a repository file with
+  `Set-Content`, `Add-Content`, `Out-File`, `[System.IO.File]::WriteAllText`, `tee`, or a shell
+  redirection (`>`, `>>`). The one exception is the conversion of a new file in "Line endings". A
+  generator or a build tool of the repository can write its own output.
+- Never use `sed -i`. Why: `sed -i` in Git Bash on Windows changes CRLF to LF.
 - Delete a tracked file with `git rm`. Use `Remove-Item` only for an untracked file, alone in its own
   call, as the last step. Why: the `Remove-Item` prompt stopped an agent for 128 min, and both caches
   expired.
@@ -59,18 +63,18 @@ Before you add one of these items, do the steps below:
 - A state pattern, a parameter, a resource, or a shared module.
 - A section, a rule, or a table row.
 
-Find how the nearest sibling does the same thing. Then do one of these:
+Find how the nearest sibling does the same thing. Copy the sibling pattern.
 
-- Copy the sibling pattern. This is the default.
-- Use a different pattern, such as a shared helper for a check that the sibling writes inline, when
-  it is clearly better for this code. Then change the sibling to the same pattern in the same task.
-  Why: the code must keep one way to do each thing, not two.
+Never introduce a different pattern on your own, also when it is clearly better for this code.
+Report the idea in one line, with its benefit. Use a different pattern only when a decision in the
+plan or in the prompt names it. Then change the sibling to the same pattern in the same task. Why:
+the code must keep one way to do each thing, not two.
 
 When the files have no pattern for the case, use a common, well-known design pattern for the stack of
 the file. Do not invent a new pattern.
 
-Name the sibling or the pattern in your report. Say which option you chose. List each sibling
-file you changed, and the reason.
+Name the sibling or the pattern in your report. When a decision changed the pattern, name the
+decision, and list each sibling file that you changed.
 
 ## Self-check before you report
 

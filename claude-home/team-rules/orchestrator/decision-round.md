@@ -4,7 +4,7 @@ Read this file when `architect` or `planner` returns one or more decisions.
 
 The main session asks the user the open design decisions of `architect` (`D<n>`) and `planner`
 (`P<n>`) with `AskUserQuestion`. A subagent has no `AskUserQuestion`, so only the main session asks.
-The round is not a stop.
+The round is not a stop. Only a compact gate block after the round stops the chain.
 
 ## Where the round runs
 
@@ -29,6 +29,8 @@ The plan-confirm stop then checks the plan and not the choices.
 
 When the agent returned no decision entry, or the frontier is empty, run no round and show no dialog.
 For the `Open:` line, follow "The decision round" in `orchestrate.md`.
+Gate A does not need a round. See "Gate A between two design agents" in
+`orchestrator/compact-gates.md`.
 
 ## The decision entry
 
@@ -58,8 +60,11 @@ Why it is the user's: <one clause>
 4. When an entry has no `Example:` line, write one from the note or the plan and the cited file
    lines. Never ask a decision that you cannot explain with an example.
 5. After the round, find the next frontier. Repeat until the frontier is empty.
-6. Run the agent again by "When to run the agent again", when one of its conditions is true.
-7. Round 2 only: when each answer is the recommended option, the plan stands. Otherwise, when no
+6. After the last round, when `architect`, `Explore`, or `planner` starts next, check gate A once.
+   Before the check, write "The record" and the line `Next run: <agent> — <reason>` into `state.md`.
+   See gate A in `orchestrate.md`.
+7. Run the agent again by "When to run the agent again", when one of its conditions is true.
+8. Round 2 only: when each answer is the recommended option, the plan stands. Otherwise, when no
    agent runs again, edit the plan files and continue at step 4 of the plan-confirm stop. When
    `planner` runs again, go back to step 1 of the plan-confirm stop.
 
@@ -93,7 +98,8 @@ Add a `Decisions` item to `state.md`. Write one line for each decision:
 - the round number, or `not applicable`
 
 Write the line before the next `Agent` call, in the same message (see "After each step" in
-`orchestrate.md`). Never edit `design-note.md`. Why: `state.md` survives a compact.
+`orchestrate.md`). When a gate block prints, write the line before the block. Never edit
+`design-note.md`. Why: `state.md` survives a compact.
 
 ## The handoff
 

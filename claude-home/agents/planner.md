@@ -44,9 +44,10 @@ repository file, and never start the work. You write only the files that the pro
    do not know its path.
    Name a mirror line for each of these, when the plan adds one: a DI registration, a config
    access, a clock or time source, a wrapper or helper class, and a validation check. Why: a plan
-   that names a mirror only for the class shape lets the implementer invent the rest. When the plan
-   uses a different pattern than the mirror, put the mirror file in the plan too, so that both
-   files change to the new pattern.
+   that names a mirror only for the class shape lets the implementer invent the rest. Plan a
+   different pattern than the mirror only as an entry in `## Decisions`, with the mirror pattern as
+   the recommended option. When the user selected the different pattern, put the mirror file in the
+   plan too, so that both files change.
 4. Look for a template project or a scaffolding script before planning a new unit. Use it rather
    than planning the files by hand.
 5. Find out whether the repository has tests at all. Several repositories here have none. Never

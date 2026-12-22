@@ -120,7 +120,9 @@ Apply these unless a `CLAUDE.md` in the affected directory says otherwise.
 
 1. **Follow the existing pattern over the better pattern.** A codebase that chose direct
    data-context access, no mediator, and manual mapping has chosen. A design that introduces a
-   second way is rejected on that ground alone, however good the pattern is elsewhere.
+   second way is rejected on that ground alone, however good the pattern is elsewhere. When a new
+   pattern has a clear benefit, put it in `## Decisions` and recommend the existing pattern as the
+   first option. When the user selects the new pattern, the design changes the sibling to it too.
 2. **One change in one repository beats three coordinated changes.** With separate pipelines and a
    private package feed, coordination is the main cost, not code.
 3. **Additive beats breaking.** A new optional member, a new route version, or a new message type

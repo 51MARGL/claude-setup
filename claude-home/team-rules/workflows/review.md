@@ -52,9 +52,12 @@ Review the work in the local repository.
 
    When the user named a path and asked whether the code is safe, there is no diff. Review the
    files at that path instead. The security guard fires on the request itself.
-4. Merge the reports of `reviewer` and `docs-updater` into the normal final report. Remove duplicate findings, and keep the most
-   severe rating of each one.
+4. Merge the reports of `reviewer` and `docs-updater`. Remove duplicate findings, and keep the most
+   severe rating of each one. Write them to `findings.md` as round 1, with the status `open`. See
+   `~/.claude/team-rules/orchestrator/findings.md`. Print no findings table and ask no question.
+5. Read `~/.claude/team-rules/orchestrator/final-report.md`. Print the final report by its case 3.
 
-Local mode reports only. It runs no fix pass unless the user asks for one.
+Local mode reports only. It runs no fix pass unless the user asks for one, so its findings stay
+`open` in the report.
 When the user asks for a fix pass, read `~/.claude/team-rules/steps/fix-pass.md`
 first. If the read fails, stop and say so.

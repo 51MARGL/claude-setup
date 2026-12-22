@@ -13,9 +13,11 @@
     additional directories. The deny entries guard the usual command form. They are not a security
     boundary around the program.
   - `env` and other top-level keys (`model`, `effortLevel`, `attribution`, `tui`,
-    `skipWorkflowUsageWarning`, `disableClaudeAiConnectors`, `env.CODEGRAPH_TELEMETRY`, ...): the installer adds a key only when
+    `skipWorkflowUsageWarning`, `disableClaudeAiConnectors`, `autoCompactWindow`,
+    `env.CODEGRAPH_TELEMETRY`, ...): the installer adds a key only when
     the user does not have it. A changed or deleted value never reaches an existing install. No retire
-    list exists for these keys.
+    list exists for these keys. The team value of `autoCompactWindow` is 1000000. A `modelSettings`
+    entry of the user wins over it.
     `env.CLAUDE_CODE_FORK_SUBAGENT` `0` stops the `agent_summary` calls. Every 30 s, such a call
     sends the full transcript of each background agent to the model. It is only for the label in
     the agents panel. The value `0` also disables fork subagents. No team file uses a fork
@@ -90,8 +92,10 @@
   scripts run as the user and can read user files, such as `%USERPROFILE%\.claude\.credentials.json`.
 - **Other script facts**:
   - `statusline.ps1` writes `%USERPROFILE%\.claude\cache\strategic-compact\<session_id>.context.json`
-    at each redraw. `suggest-compact.ps1` reads the context percent from this file. A snapshot that is
-    too old for the percent still gives the window size (`totalTokens`).
+    at each redraw, with the used tokens, the window size (`totalTokens`), and `used_percentage`. It
+    deletes the file when `used_percentage` is null or the used tokens are 0, such as after
+    `/compact`. `suggest-compact.ps1` divides the used tokens by the window size. A snapshot that is
+    too old for the used tokens still gives the window size.
   - `main-session-rules.ps1` and `statusline.ps1` skip a UNC `cwd`, so they never touch a network
     path.
   - `update.ps1` waits 5 s after it kills a timed-out child process.
