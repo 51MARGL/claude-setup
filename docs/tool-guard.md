@@ -1,6 +1,6 @@
 # The tool guard: tool-guard.ps1
 
-`hooks\tool-guard.ps1` is a synchronous `PreToolUse` hook (timeout 10) with 4 guards. Each guard backs up
+`hooks\tool-guard.ps1` is a synchronous `PreToolUse` hook (timeout 30) with 4 guards. Each guard backs up
 a text rule with a deterministic check. The script only denies or prints nothing. It never returns
 "allow", and it never changes the command. The deny reason tells the agent what to do instead.
 The script has no opt-out.
@@ -149,8 +149,9 @@ Accepted gaps (the guard allows the call):
   that it does not know.
 - The sed guard does not read `bash -c` after a wrapper, such as `find . -exec bash -c 'sed -i ...' \;`.
 - In PowerShell, the cleaner reads the `#` in `${#}` as a comment start (not tested).
-- A very long line can reach the hook timeout of 10 s, and then the call runs. With 1,600 heredoc
-  openers on one line (28,429 characters), the alias guard took 5.1 to 6.2 s, and 9.97 s in one run.
+- A very long line can slow the guard. When the hook reaches its timeout of 30 s, the call runs. With
+  1,600 heredoc openers on one line (28,429 characters), the alias guard took 5.1 to 6.2 s, and 9.97 s
+  in one run. These times are below the timeout.
 - `perl -pi`, python, or node that edit a file in place.
 - A commit message from the editor (no `-m`, no `-F`), `git commit -C <commit>` or `-c <commit>` (a
   reused message), and `git commit --amend --no-edit` (the old message is not read).

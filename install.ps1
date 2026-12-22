@@ -299,7 +299,16 @@ try {
                             ForEach-Object { @($_['hooks']) } |
                             Where-Object { (Get-HookIdentity $_) -eq $teamHookIdentity } |
                             Select-Object -First 1
-                        if ($existingHook) { continue }
+                        if ($existingHook) {
+                            foreach ($runtimeKey in 'timeout', 'async', 'statusMessage', 'if') {
+                                if ($teamHook.Contains($runtimeKey)) {
+                                    $existingHook[$runtimeKey] = $teamHook[$runtimeKey]
+                                } elseif ($runtimeKey -in 'async', 'if') {
+                                    $existingHook.Remove($runtimeKey)
+                                }
+                            }
+                            continue
+                        }
 
                         if ($sameMatcherGroups.Count -gt 0) {
                             $sameMatcherGroups[0]['hooks'] = @($sameMatcherGroups[0]['hooks']) + @($teamHook)

@@ -47,7 +47,7 @@ the installed copy. The next automatic update overwrites an edited installed fil
   or a whole folder from `claude-home\`, the installer deletes the installed copy too. The installer
   throws when `claude-home\` holds no file. It skips a saved path that is empty, is rooted, or
   contains `..` or `:`, and prints a warning.
-- **`claude-home\settings.json`**: merged, not copied. The merge is additive. A team permission entry that you delete stays on every machine (no retire list). A top-level key reaches an existing install only when the user does not have it, and a changed or deleted value never reaches an existing install. A hook has the identity `command` + `args`, and an existing hook is never changed. A retired hook goes in `$retiredTeamHooks` in `install.ps1`. `statusLine` is replaced.
+- **`claude-home\settings.json`**: merged, not copied. The merge is additive. A team permission entry that you delete stays on every machine (no retire list). A top-level key reaches an existing install only when the user does not have it, and a changed or deleted value never reaches an existing install. A hook has the identity `command` + `args` + matcher group. In an existing team hook, the installer updates only `timeout`, `async`, `statusMessage`, and `if`. A retired hook goes in `$retiredTeamHooks` in `install.ps1`. `statusLine` is replaced.
   Before a change to `install.ps1`, `update.ps1`, or `claude-home\settings.json`, read `docs\installer.md`.
 - **`mcp\servers.json`**: the installer adds an entry with `claude mcp add --scope user` (or `add-json` for `alwaysLoad`). It never changes an existing server, except the `alwaysLoad` upgrade. When `claude` is not on `PATH`, it writes `.claude.json` instead. `Install-CodeGraph` installs CodeGraph with npm, in a manual run of `install.ps1` and in `update.ps1`.
   Before a change to `mcp\servers.json` or `Install-CodeGraph`, read `docs\installer.md`.
@@ -68,7 +68,7 @@ the installed copy. The next automatic update overwrites an edited installed fil
 - **`CLAUDE-SUBAGENT.md`**: copied. It holds the section "Send code questions and searches to
   Explore" for subagents. `CLAUDE-TEAM.md` does not hold it, because the agents with
   `omitClaudeMd: true` and `Explore` do not need it.
-- **`hooks\subagent-rules.ps1`**: a `SubagentStart` hook (timeout 10). The matcher
+- **`hooks\subagent-rules.ps1`**: a `SubagentStart` hook (timeout 30). The matcher
   `^(?!(Explore|explore-web|git|devops|pr-reviewer|claude-code-guide|statusline-setup)$)` skips 7 agent
   types. The script checks the same 7 types again (case-insensitive). It prints `CLAUDE-SUBAGENT.md`
   as `additionalContext`. When the file is missing or the read fails, it shows a `systemMessage`

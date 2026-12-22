@@ -25,7 +25,7 @@
     call, it reads `git -C` only in the `worktree add` segment. It skips UNC paths. It deletes
     `.failed` and `.pending` markers older than 30 days. The `SessionStart` behaviour is the same.
 - **`hooks\codegraph-search-guard.ps1`**: one script with the mode `pre` or `post`.
-  - `pre`: a synchronous `PreToolUse` hook (timeout 10). It has 3 matcher groups: `Grep|Glob` with
+  - `pre`: a synchronous `PreToolUse` hook (timeout 30). It has 3 matcher groups: `Grep|Glob` with
     no `if`, `Bash` with 13 handlers, and `PowerShell` with 14 handlers. Each `Bash` and `PowerShell`
     handler has an `if` rule for one search form, such as `Bash(rg *)`, and a rule tag as the last
     argument. The script gets the tag in the param `$Rule` and writes it in the deny log line as
@@ -114,7 +114,7 @@
       `CHECK_CLIENT_CERTIFICATE`. CodeGraph does not index JSON, YAML, or environment keys. The
       check runs before `Get-Command codegraph.cmd` and the index check. `CHECK_CLIENT|FooBar` is not a config key, and it is not a
       symbol pattern.
-  - `post`: a `PostToolUse` hook (matcher `mcp__codegraph__codegraph_explore`, timeout 10) in the
+  - `post`: a `PostToolUse` hook (matcher `mcp__codegraph__codegraph_explore`, timeout 30) in the
     same array as the `Agent|Task` strategic-compact hook. It writes the `.open` marker, also when
     CodeGraph returns an error text. It adds each identifier of 4 or more characters from `query` to
     `.symbols-explored`. It also moves the names from `.symbols-denied` to `.symbols-explored`, and
