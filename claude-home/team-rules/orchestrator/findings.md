@@ -26,8 +26,8 @@ status when the user answers. After each fix pass and each `VERIFY` run, update 
 finding. Write round 1 to `findings.md` when the first review step returns a finding, before the
 first fix pass.
 
-Then print the table in the chat, with the same rows. Then follow "Put the items into the question"
-in `CLAUDE-MAIN.md`. After the answer is in `findings.md`, check gate C.
+Then print the table in the chat, with the same rows. Then ask by `~/.claude/team-rules/shared/dialog.md`.
+After the answer is in `findings.md`, check gate C.
 
 A review round with no blocking finding gets a section too. Write it before the docs step, and then
 check gate C.
@@ -37,11 +37,10 @@ check gate C.
 Show this dialog when a non-blocking finding is `open`. Do these steps:
 
 1. Ask with `AskUserQuestion` and `multiSelect: true`. Use one option for each open non-blocking
-   finding. Use up to 4 options for each question and up to 4 questions for each call. When the
-   open findings do not fit in one call, ask again with the rest after the answer. A question needs at least
-   2 options. When a question would have 1 finding, add a second option "None of these".
-2. The option `label` holds the finding id and a short name of the defect (5 words or less), such
-   as "N3 Wrong gate in test.md".
+   finding. Build the questions by `~/.claude/team-rules/shared/dialog.md`. When a question would
+   have 1 finding, add a second option "None of these".
+2. The option `label` holds the finding id and a short name of the defect. The whole label has 5
+   words or less, such as "N3 Wrong gate in test.md".
 3. The option `description` holds 4 parts, in this order:
    - the `path:line`
    - the defect, in one plain sentence

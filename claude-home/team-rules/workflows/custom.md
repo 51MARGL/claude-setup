@@ -6,7 +6,9 @@ The task begins with a comma-separated agent list, then the description. Run the
 /orchestrate custom "Explore,dotnet-developer,reviewer" fix the retry loop in the client
 ```
 
-When the list names `planner`, add the plan-confirm stop after it, marked `(added)`.
+When the list names `planner`, add the plan-confirm stop after it, marked `(added)`. When the list
+names `architect`, run round 1 of the decision round after it. The added plan-confirm stop runs
+round 2.
 
 When the list names an implementer, add the five shared steps that the list does not name:
 

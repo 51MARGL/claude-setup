@@ -1,7 +1,9 @@
 # refactor
 
 0. `architect` — **run this by default.** Skip it only for a rename or an extraction that stays
-   inside one project and changes no public surface. When you skip it, say why in one line.
+   inside one project and changes no public surface. When you skip it, say why in one line. When
+   step 0 ran, run round 1 of the decision round before step 1. Why: the caller map and the baseline
+   use the chosen design.
 1. `Explore` — map every caller and every dependency of the code to be changed. Set the breadth to
    `very thorough`.
 2. `git` — the branch step.

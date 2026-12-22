@@ -55,6 +55,8 @@ the installed copy. The next automatic update overwrites an edited installed fil
   Before a change to `codegraph-init.ps1`, read `docs\codegraph-hooks.md`.
 - **`hooks\codegraph-search-guard.ps1`**: a `PreToolUse` hook (mode `pre`) and a `PostToolUse` hook (mode `post`). The `pre` mode denies a code search inside a CodeGraph index until the agent calls `codegraph_explore` or sends the search to `Explore`. It fails open, and it has no opt-out.
   Before a change to `codegraph-search-guard.ps1`, read `docs\codegraph-hooks.md`.
+- **`hooks\tool-guard.ps1`**: a `PreToolUse` hook with 4 guards that back up text rules: the alias ban, the `git` agent commands, `sed -i`, and an AI attribution line in a commit message. It denies, never allows, fails open, and has no opt-out.
+  Before a change to `tool-guard.ps1`, or to a `tool-guard.ps1` handler or a `sed` deny entry in `settings.json`, read `docs\tool-guard.md`.
 - **Placeholders**: the installer replaces `{{CLAUDE_HOME}}` and `{{TEAM_SETUP_REPO}}` with real
   paths. Use them in every path in `settings.json`. The exception: a permission rule path uses `~/`
   (home-relative) and not a placeholder.
@@ -80,18 +82,19 @@ the installed copy. The next automatic update overwrites an edited installed fil
   When the file is missing or the read fails, the hook shows a message that the rules did not load.
   The hook walks up from `cwd` to the first folder with `.git`. It adds the CodeGraph context line
   when `<root>\.codegraph\codegraph.db` exists and `codegraph.cmd` is on `PATH`.
-- **`team-rules\`**: copied. It holds 37 files in 5 groups. Step 0 of `commands\orchestrate.md` reads
+- **`team-rules\`**: copied. It holds 39 files in 5 groups. Step 0 of `commands\orchestrate.md` reads
   only the files of the chosen workflow.
   - `workflows\`, 7 files: `design.md`, `feature.md`, `bugfix.md`, `test.md`, `refactor.md`,
     `review.md`, and `custom.md`.
   - `steps\`, 7 files: `index.md` (the index and the Markdown-only skip) and 6 step files that a
     workflow reads on demand: `branch.md`, `test.md`, `browser-check.md`, `fix-pass.md`,
     `final-suite.md`, and `docs-commit.md`.
-  - `orchestrator\`, 6 rules files that the main session reads on demand: `resolve-reference.md`,
-    `findings.md`, `after-compact.md`, `compact-gates.md`, `final-report.md`, and `effort.md`.
+  - `orchestrator\`, 7 rules files that the main session reads on demand: `resolve-reference.md`,
+    `findings.md`, `after-compact.md`, `compact-gates.md`, `decision-round.md`, `final-report.md`,
+    and `effort.md`.
     The text of these sections lives there, because `orchestrate.md` must stay under the cut of
     20,000 characters (see "Writing rules").
-  - `shared\`, 5 files that more than one reader loads: `code-style.md` (the "Code style"
+  - `shared\`, 6 files that more than one reader loads: `code-style.md` (the "Code style"
     rules; `CLAUDE-TEAM.md`, `CLAUDE-MAIN.md`, and `reviewer` read it), `new-to-repo.md` (the
     `New to the repo:` mark; the implementers, `tester`, and `planner` read it), `ui-ux.md`
     (`architect` for UI design, `frontend-developer` for a UI change, `reviewer` for the UI focus,
@@ -100,7 +103,8 @@ the installed copy. The next automatic update overwrites an edited installed fil
     the 5 implementers, `tester`, and `docs-updater` read it at a start step, and the main session
     reads it before it creates, edits, or deletes a file), and `review-guards.md` (the
     3 guards and "Reviewer model"; the main session reads it before the review step, and
-    `pr-reviewer` reads it at step 1).
+    `pr-reviewer` reads it at step 1), and `dialog.md` (the question dialog template; the main
+    session reads it before each `AskUserQuestion` call).
   - `agents\<name>\`, 12 files that one agent reads on demand: `agents\reviewer\security.md`,
     `agents\reviewer\migration.md`, and `agents\reviewer\verify.md` (`reviewer`),
     `agents\tester\browser-check.md`, `agents\tester\dotnet.md`, `agents\tester\typescript.md`, and
@@ -113,17 +117,17 @@ the installed copy. The next automatic update overwrites an edited installed fil
   named `rules\`, because Claude Code loads each `.md` file in `~/.claude/rules/` into every session.
 
 `update.ps1` names a file in its message when a new commit changes it (`$sensitivePaths`). The list
-has 71 paths in 3 groups:
+has 74 paths in 3 groups:
 
 1. The files that run code: `install.ps1`, `update.ps1`, `claude-home/hooks/main-session-rules.ps1`,
    `claude-home/hooks/notify.ps1`, `claude-home/hooks/codegraph-init.ps1`, `claude-home/hooks/codegraph-search-guard.ps1`,
-   `claude-home/hooks/subagent-rules.ps1`,
+   `claude-home/hooks/tool-guard.ps1`, `claude-home/hooks/subagent-rules.ps1`,
    `claude-home/statusline.ps1`, and `claude-home/skills/strategic-compact/suggest-compact.ps1`.
 2. The files that set permissions, hooks, tools, or the model: `claude-home/settings.json`,
    `mcp/servers.json`, and the 15 agent files `claude-home/agents/<name>.md`.
 3. The rules that the main session loads or follows: `claude-home/CLAUDE-TEAM.md`,
    `claude-home/CLAUDE-MAIN.md`, `claude-home/CLAUDE-SUBAGENT.md`, `claude-home/STE.md`,
-   `claude-home/commands/orchestrate.md`, the 37
+   `claude-home/commands/orchestrate.md`, the 39
    files `claude-home/team-rules/<group>/<name>.md`, `claude-home/output-styles/audhd.md`,
    `claude-home/skills/mistakes-log/SKILL.md`, and `claude-home/skills/strategic-compact/SKILL.md`.
 
@@ -239,8 +243,9 @@ Several files hold the same fact. When you change one, change the others in the 
     `claude-home\team-rules\shared\implementer-rules.md` (section "Self-check before you report"). The 7 agents of item 4 and the
     main session read it. Do not copy it. Its items match "Never report" and the conventions checks in
     `reviewer.md`. `markdown-developer` has an extra Markdown list in the same diff read.
-20. **The plan sections**: the top-level headings in the "Plan format" of `planner.md` and the split
-    rule in "The plan-confirm stop" of `orchestrate.md`. The chunk headings under `## For the
+20. **The plan sections**: the 7 top-level headings in the "Plan format" of `planner.md` and the split
+    rule in "The plan-confirm stop" of `orchestrate.md`. `## Decisions` goes into no plan file: both
+    files say that the main session reads it from the return of `planner`. The chunk headings under `## For the
     implementer` and the file names `plan-implement.md` and `plan-implement-<n>.md` are the same in
     both files.
 21. **The compact gates and `findings.md`**: "Compact gates" of `orchestrate.md` holds the gate
@@ -260,7 +265,7 @@ Several files hold the same fact. When you change one, change the others in the 
 23. **The `New to the repo:` mark**: the definition is only in "Mark what is new to the repository"
     in `claude-home\team-rules\shared\new-to-repo.md`. The **New to the repo** report item is identical in the 5
     implementer files and `tester.md`. `planner.md` (the plan `## Summary`, the `plan-implement`
-    files, and the return), `orchestrate.md` (plan-confirm step 4 and the `state.md` item list), and
+    files, and the return), `orchestrate.md` (plan-confirm step 5 and the `state.md` item list), and
     `orchestrator\final-report.md` use the same mark. Do not copy the definition.
 24. **The UI file types**: the 7 types `.tsx`, `.jsx`, `.css`, `.scss`, `.sass`, `.less`, and `.html`
     are in `steps\index.md` (the index), in `steps\browser-check.md`, in the UI guard of
@@ -273,6 +278,15 @@ Several files hold the same fact. When you change one, change the others in the 
 26. **The end line**: rule 13 of `claude-home\output-styles\audhd.md` holds the rule.
     `orchestrate.md` (step block `Then:`, plan-confirm stop, gate block) and `CLAUDE-MAIN.md` point
     to it. Do not copy it.
+27. **The decision entry format**: the entry format (with the `Example:` line) and the ids (`D<n>`, `P<n>`) are in
+    `## Decisions` of `architect.md`, `## Decisions` of `planner.md`, and
+    `claude-home\team-rules\orchestrator\decision-round.md`. Keep the 3 texts the same. The `state.md`
+    record and the round rules are only in `decision-round.md`. `orchestrate.md` points to it. Do not
+    copy them.
+28. **The dialog template**: the tool limits, the fields, the common dialog rules, and the examples
+    are only in `claude-home\team-rules\shared\dialog.md`. `CLAUDE-MAIN.md`, `decision-round.md`,
+    `findings.md`, `fix-pass.md`, and `workflows\review.md` point to it. Each keeps only its own
+    rules. Do not copy them.
 
 ## Writing rules for this repository
 
@@ -297,7 +311,8 @@ Several files hold the same fact. When you change one, change the others in the 
 - An agent file with the name of a built-in agent (`Explore`) overrides that built-in agent in every
   session.
 - The `git` agent never adds a `Co-Authored-By:` line or any other AI attribution line to a commit
-  message.
+  message. The `PreToolUse` hook `tool-guard.ps1` (tag `attr-commit`) also denies such a commit for
+  every caller, also the `git` agent.
 - `MISTAKES.md` belongs to each user and is not in this repository. A rule from it goes into
   `CLAUDE-TEAM.md`, `CLAUDE-MAIN.md`, or an agent file here, through a pull request.
 - Keep `claude-home\commands\orchestrate.md` at 18,500 characters or less. Why: after a compact,

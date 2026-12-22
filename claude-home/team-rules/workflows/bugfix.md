@@ -10,7 +10,8 @@ Use this workflow for a vulnerability or a leaked secret too. The security guard
    show that it fails for the reason in the bug report.
 4. `planner` — plan the fix. Give it the `Explore` result and the failing test. The plan names the
    cause at `path:line`, the files in scope, and what is out of scope.
-5. The plan-confirm stop. See "The plan-confirm stop" in `orchestrate.md`.
+5. The plan-confirm stop. See "The plan-confirm stop" in `orchestrate.md`. It runs round 2 of the
+   decision round.
 6. Implementer — fix the bug. Give it the failing test as the definition of done. Run one
    implementer for each chunk file, in order. Run `git status` before and after each chunk.
 7. `tester` — the test step. Run the test from step 3 and the tests that cover the change.
