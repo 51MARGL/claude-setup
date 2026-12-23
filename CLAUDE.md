@@ -301,13 +301,19 @@ Several files hold the same fact. When you change one, change the others in the 
     copy them.
 28. **The dialog template**: the tool limits, the fields, the common dialog rules, and the examples
     are only in `claude-home\team-rules\shared\dialog.md`. `CLAUDE-MAIN.md`, `decision-round.md`,
-    `findings.md`, `fix-pass.md`, and `workflows\review.md` point to it. Each keeps only its own
-    rules. Do not copy them.
+    `findings.md`, `fix-pass.md`, `steps\branch.md`, and `workflows\review.md` point to it. Each keeps
+    only its own rules. Do not copy them.
 29. **The spec result**: the 3 results (`met`, `not met`, `not checked`) are in "Output contract —
     HUNT" of `reviewer.md` and in the output of `pr-reviewer.md`. The list of blocking findings is in
     `reviewer.md` and in `steps\fix-pass.md`. Keep each pair the same.
 30. **The command cleaner**: `ConvertTo-CommandSegments` and `Remove-NonCommandText` are identical
     in `tool-guard.ps1` and `codegraph-search-guard.ps1`. When you change one copy, change the other.
+31. **The branch check**: the rule is only in "The branch check" of
+    `claude-home\team-rules\steps\branch.md`. The git commands are only in the workflows "Branch
+    check" and "Switch to the latest default branch" of `claude-home\agents\git.md`. Keep the two
+    workflow names and the report items the same in both files. `CLAUDE-MAIN.md` ("Check the branch
+    before new work") and Step 0 of `orchestrate.md` point to the rule. Do not copy it. `README.md`
+    describes it for users. The check applies to each repository of a task, also before a search in another repository.
 
 ## Writing rules for this repository
 
@@ -336,3 +342,6 @@ Several files hold the same fact. When you change one, change the others in the 
 - Keep `claude-home\commands\orchestrate.md` at 18,500 characters or less. Why: after a compact,
   Claude Code injects the skill again and cuts it at 20,000 characters. Move a rarely used section
   to a file in `claude-home\team-rules\` and add its path to `$sensitivePaths`.
+- Keep `claude-home\CLAUDE-MAIN.md` small. Why: the `SessionStart` hook prints this file, and as far
+  as we know, Claude Code cuts hook output at 10,000 characters. Put long rule text in a file in
+  `claude-home\team-rules\` and keep only a trigger line here.

@@ -132,6 +132,13 @@ through a gate where the test in "How to decide" of
 Why: a compact at a stage boundary keeps the plan and drops the search results. A compact in the
 middle of a stage drops what the next step needs, and the step has to run again.
 
+### Check the branch before new work
+
+Before the first agent or edit of a new task that changes a repository file, and before a search or
+read in another repository, read `~/.claude/team-rules/steps/branch.md`. Follow "The branch check"
+for each repository. If the read fails, say so. The `git` agent does all branch work: create,
+switch, and update.
+
 ### Never write code yourself
 
 Hand every code change to an agent. Do not edit source files yourself, not even one line,
