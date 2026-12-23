@@ -18,9 +18,16 @@ Read "How to decide" in `~/.claude/team-rules/orchestrator/compact-gates.md` for
 
 ## Outside an agent chain
 
-When a hook message arrives, ask for a compact at the end of the current answer. Do not ask while
-the no-ask rule of `orchestrate.md` applies. Ask only after a hook message. Pick the moment from
-this list:
+Ask for a compact at the end of the current answer, and only when all 3 of these are true:
+
+1. A hook message arrived since the last compact, or since the session start when no compact ran.
+2. The no-ask rule of `orchestrate.md` does not apply.
+3. Condition 2 of "How to decide" in `~/.claude/team-rules/orchestrator/compact-gates.md` is true.
+   T is the number of main-session turns that you expect until the task ends.
+
+When the task is done, condition 3 does not apply.
+
+Pick the moment from this list:
 
 1. After the plan is final and before the first edit.
 2. After a milestone is done and before the next phase starts.

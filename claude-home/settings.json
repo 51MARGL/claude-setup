@@ -8,14 +8,9 @@
       "mcp__playwright__browser_type"
     ],
     "deny": [
-      "Bash(git push --force)",
       "Bash(git push --force *)",
       "Bash(git push * --force)",
       "Bash(git push * --force *)",
-      "Bash(git push -f)",
-      "Bash(git push -f *)",
-      "Bash(git push * -f)",
-      "Bash(git push * -f *)",
       "Bash(git push -f*)",
       "Bash(git push * -f*)",
       "Bash(git -C * push -f*)",
@@ -32,10 +27,6 @@
       "Bash(git -C * push --force *)",
       "Bash(git -C * push * --force)",
       "Bash(git -C * push * --force *)",
-      "Bash(git -C * push -f)",
-      "Bash(git -C * push -f *)",
-      "Bash(git -C * push * -f)",
-      "Bash(git -C * push * -f *)",
       "Bash(git -C * push +*)",
       "Bash(git -C * push * +*)",
       "Bash(git -C * push --mirror*)",
@@ -68,14 +59,9 @@
       "Bash(sqlcmd*DROP *)",
       "Bash(sqlcmd*Drop *)",
       "Bash(sqlcmd*drop *)",
-      "PowerShell(git push --force)",
       "PowerShell(git push --force *)",
       "PowerShell(git push * --force)",
       "PowerShell(git push * --force *)",
-      "PowerShell(git push -f)",
-      "PowerShell(git push -f *)",
-      "PowerShell(git push * -f)",
-      "PowerShell(git push * -f *)",
       "PowerShell(git push -f*)",
       "PowerShell(git push * -f*)",
       "PowerShell(git -C * push -f*)",
@@ -92,10 +78,6 @@
       "PowerShell(git -C * push --force *)",
       "PowerShell(git -C * push * --force)",
       "PowerShell(git -C * push * --force *)",
-      "PowerShell(git -C * push -f)",
-      "PowerShell(git -C * push -f *)",
-      "PowerShell(git -C * push * -f)",
-      "PowerShell(git -C * push * -f *)",
       "PowerShell(git -C * push +*)",
       "PowerShell(git -C * push * +*)",
       "PowerShell(git -C * push --mirror*)",
@@ -383,382 +365,18 @@
         ]
       },
       {
-        "matcher": "Bash",
+        "matcher": "Bash|PowerShell",
         "hooks": [
           {
             "type": "command",
-            "if": "Bash(grep *)",
             "command": "pwsh",
-            "args": ["-NoProfile", "-NonInteractive", "-File", "{{CLAUDE_HOME}}/hooks/codegraph-search-guard.ps1", "pre", "grep"],
+            "args": ["-NoProfile", "-NonInteractive", "-File", "{{CLAUDE_HOME}}/hooks/codegraph-search-guard.ps1", "pre"],
             "timeout": 30
           },
           {
             "type": "command",
-            "if": "Bash(egrep *)",
             "command": "pwsh",
-            "args": ["-NoProfile", "-NonInteractive", "-File", "{{CLAUDE_HOME}}/hooks/codegraph-search-guard.ps1", "pre", "egrep"],
-            "timeout": 30
-          },
-          {
-            "type": "command",
-            "if": "Bash(fgrep *)",
-            "command": "pwsh",
-            "args": ["-NoProfile", "-NonInteractive", "-File", "{{CLAUDE_HOME}}/hooks/codegraph-search-guard.ps1", "pre", "fgrep"],
-            "timeout": 30
-          },
-          {
-            "type": "command",
-            "if": "Bash(rg *)",
-            "command": "pwsh",
-            "args": ["-NoProfile", "-NonInteractive", "-File", "{{CLAUDE_HOME}}/hooks/codegraph-search-guard.ps1", "pre", "rg"],
-            "timeout": 30
-          },
-          {
-            "type": "command",
-            "if": "Bash(findstr *)",
-            "command": "pwsh",
-            "args": ["-NoProfile", "-NonInteractive", "-File", "{{CLAUDE_HOME}}/hooks/codegraph-search-guard.ps1", "pre", "findstr"],
-            "timeout": 30
-          },
-          {
-            "type": "command",
-            "if": "Bash(git grep *)",
-            "command": "pwsh",
-            "args": ["-NoProfile", "-NonInteractive", "-File", "{{CLAUDE_HOME}}/hooks/codegraph-search-guard.ps1", "pre", "git-grep"],
-            "timeout": 30
-          },
-          {
-            "type": "command",
-            "if": "Bash(git ls-files *)",
-            "command": "pwsh",
-            "args": ["-NoProfile", "-NonInteractive", "-File", "{{CLAUDE_HOME}}/hooks/codegraph-search-guard.ps1", "pre", "git-ls-files"],
-            "timeout": 30
-          },
-          {
-            "type": "command",
-            "if": "Bash(git -C *)",
-            "command": "pwsh",
-            "args": ["-NoProfile", "-NonInteractive", "-File", "{{CLAUDE_HOME}}/hooks/codegraph-search-guard.ps1", "pre", "git--C"],
-            "timeout": 30
-          },
-          {
-            "type": "command",
-            "if": "Bash(xargs *)",
-            "command": "pwsh",
-            "args": ["-NoProfile", "-NonInteractive", "-File", "{{CLAUDE_HOME}}/hooks/codegraph-search-guard.ps1", "pre", "xargs"],
-            "timeout": 30
-          },
-          {
-            "type": "command",
-            "if": "Bash(sed *)",
-            "command": "pwsh",
-            "args": ["-NoProfile", "-NonInteractive", "-File", "{{CLAUDE_HOME}}/hooks/codegraph-search-guard.ps1", "pre", "sed"],
-            "timeout": 30
-          },
-          {
-            "type": "command",
-            "if": "Bash(find *)",
-            "command": "pwsh",
-            "args": ["-NoProfile", "-NonInteractive", "-File", "{{CLAUDE_HOME}}/hooks/codegraph-search-guard.ps1", "pre", "find"],
-            "timeout": 30
-          },
-          {
-            "type": "command",
-            "if": "Bash(ls *)",
-            "command": "pwsh",
-            "args": ["-NoProfile", "-NonInteractive", "-File", "{{CLAUDE_HOME}}/hooks/codegraph-search-guard.ps1", "pre", "ls"],
-            "timeout": 30
-          },
-          {
-            "type": "command",
-            "if": "Bash(dir *)",
-            "command": "pwsh",
-            "args": ["-NoProfile", "-NonInteractive", "-File", "{{CLAUDE_HOME}}/hooks/codegraph-search-guard.ps1", "pre", "dir"],
-            "timeout": 30
-          },
-          {
-            "type": "command",
-            "if": "Bash(*function *)",
-            "command": "pwsh",
-            "args": ["-NoProfile", "-NonInteractive", "-File", "{{CLAUDE_HOME}}/hooks/tool-guard.ps1", "alias-function"],
-            "timeout": 30
-          },
-          {
-            "type": "command",
-            "if": "Bash(*filter *)",
-            "command": "pwsh",
-            "args": ["-NoProfile", "-NonInteractive", "-File", "{{CLAUDE_HOME}}/hooks/tool-guard.ps1", "alias-filter"],
-            "timeout": 30
-          },
-          {
-            "type": "command",
-            "if": "Bash(*git*commit*)",
-            "command": "pwsh",
-            "args": ["-NoProfile", "-NonInteractive", "-File", "{{CLAUDE_HOME}}/hooks/tool-guard.ps1", "git-commit"],
-            "timeout": 30
-          },
-          {
-            "type": "command",
-            "if": "Bash(*git*reset*)",
-            "command": "pwsh",
-            "args": ["-NoProfile", "-NonInteractive", "-File", "{{CLAUDE_HOME}}/hooks/tool-guard.ps1", "git-reset"],
-            "timeout": 30
-          },
-          {
-            "type": "command",
-            "if": "Bash(*git*restore*)",
-            "command": "pwsh",
-            "args": ["-NoProfile", "-NonInteractive", "-File", "{{CLAUDE_HOME}}/hooks/tool-guard.ps1", "git-restore"],
-            "timeout": 30
-          },
-          {
-            "type": "command",
-            "if": "Bash(*git*checkout*)",
-            "command": "pwsh",
-            "args": ["-NoProfile", "-NonInteractive", "-File", "{{CLAUDE_HOME}}/hooks/tool-guard.ps1", "git-checkout"],
-            "timeout": 30
-          },
-          {
-            "type": "command",
-            "if": "Bash(*git*rm *)",
-            "command": "pwsh",
-            "args": ["-NoProfile", "-NonInteractive", "-File", "{{CLAUDE_HOME}}/hooks/tool-guard.ps1", "git-rm"],
-            "timeout": 30
-          },
-          {
-            "type": "command",
-            "if": "Bash(*git*branch*-m*)",
-            "command": "pwsh",
-            "args": ["-NoProfile", "-NonInteractive", "-File", "{{CLAUDE_HOME}}/hooks/tool-guard.ps1", "git-branch-m"],
-            "timeout": 30
-          },
-          {
-            "type": "command",
-            "if": "Bash(*git*branch*-M*)",
-            "command": "pwsh",
-            "args": ["-NoProfile", "-NonInteractive", "-File", "{{CLAUDE_HOME}}/hooks/tool-guard.ps1", "git-branch-mforce"],
-            "timeout": 30
-          },
-          {
-            "type": "command",
-            "if": "Bash(*git*branch*--move*)",
-            "command": "pwsh",
-            "args": ["-NoProfile", "-NonInteractive", "-File", "{{CLAUDE_HOME}}/hooks/tool-guard.ps1", "git-branch-move"],
-            "timeout": 30
-          },
-          {
-            "type": "command",
-            "if": "Bash(*worktree add*)",
-            "command": "pwsh",
-            "args": ["-NoProfile", "-NonInteractive", "-File", "{{CLAUDE_HOME}}/hooks/tool-guard.ps1", "git-worktree"],
-            "timeout": 30
-          },
-          {
-            "type": "command",
-            "if": "Bash(*sed *)",
-            "command": "pwsh",
-            "args": ["-NoProfile", "-NonInteractive", "-File", "{{CLAUDE_HOME}}/hooks/tool-guard.ps1", "sed-in-place"],
-            "timeout": 30
-          },
-          {
-            "type": "command",
-            "if": "Bash(*git*commit*)",
-            "command": "pwsh",
-            "args": ["-NoProfile", "-NonInteractive", "-File", "{{CLAUDE_HOME}}/hooks/tool-guard.ps1", "attr-commit"],
-            "timeout": 30
-          }
-        ]
-      },
-      {
-        "matcher": "PowerShell",
-        "hooks": [
-          {
-            "type": "command",
-            "if": "PowerShell(Select-String *)",
-            "command": "pwsh",
-            "args": ["-NoProfile", "-NonInteractive", "-File", "{{CLAUDE_HOME}}/hooks/codegraph-search-guard.ps1", "pre", "Select-String"],
-            "timeout": 30
-          },
-          {
-            "type": "command",
-            "if": "PowerShell(sls *)",
-            "command": "pwsh",
-            "args": ["-NoProfile", "-NonInteractive", "-File", "{{CLAUDE_HOME}}/hooks/codegraph-search-guard.ps1", "pre", "sls"],
-            "timeout": 30
-          },
-          {
-            "type": "command",
-            "if": "PowerShell(Get-ChildItem *)",
-            "command": "pwsh",
-            "args": ["-NoProfile", "-NonInteractive", "-File", "{{CLAUDE_HOME}}/hooks/codegraph-search-guard.ps1", "pre", "Get-ChildItem"],
-            "timeout": 30
-          },
-          {
-            "type": "command",
-            "if": "PowerShell(gci *)",
-            "command": "pwsh",
-            "args": ["-NoProfile", "-NonInteractive", "-File", "{{CLAUDE_HOME}}/hooks/codegraph-search-guard.ps1", "pre", "gci"],
-            "timeout": 30
-          },
-          {
-            "type": "command",
-            "if": "PowerShell(dir *)",
-            "command": "pwsh",
-            "args": ["-NoProfile", "-NonInteractive", "-File", "{{CLAUDE_HOME}}/hooks/codegraph-search-guard.ps1", "pre", "dir"],
-            "timeout": 30
-          },
-          {
-            "type": "command",
-            "if": "PowerShell(ls *)",
-            "command": "pwsh",
-            "args": ["-NoProfile", "-NonInteractive", "-File", "{{CLAUDE_HOME}}/hooks/codegraph-search-guard.ps1", "pre", "ls"],
-            "timeout": 30
-          },
-          {
-            "type": "command",
-            "if": "PowerShell(grep *)",
-            "command": "pwsh",
-            "args": ["-NoProfile", "-NonInteractive", "-File", "{{CLAUDE_HOME}}/hooks/codegraph-search-guard.ps1", "pre", "grep"],
-            "timeout": 30
-          },
-          {
-            "type": "command",
-            "if": "PowerShell(rg *)",
-            "command": "pwsh",
-            "args": ["-NoProfile", "-NonInteractive", "-File", "{{CLAUDE_HOME}}/hooks/codegraph-search-guard.ps1", "pre", "rg"],
-            "timeout": 30
-          },
-          {
-            "type": "command",
-            "if": "PowerShell(findstr *)",
-            "command": "pwsh",
-            "args": ["-NoProfile", "-NonInteractive", "-File", "{{CLAUDE_HOME}}/hooks/codegraph-search-guard.ps1", "pre", "findstr"],
-            "timeout": 30
-          },
-          {
-            "type": "command",
-            "if": "PowerShell(git grep *)",
-            "command": "pwsh",
-            "args": ["-NoProfile", "-NonInteractive", "-File", "{{CLAUDE_HOME}}/hooks/codegraph-search-guard.ps1", "pre", "git-grep"],
-            "timeout": 30
-          },
-          {
-            "type": "command",
-            "if": "PowerShell(git ls-files *)",
-            "command": "pwsh",
-            "args": ["-NoProfile", "-NonInteractive", "-File", "{{CLAUDE_HOME}}/hooks/codegraph-search-guard.ps1", "pre", "git-ls-files"],
-            "timeout": 30
-          },
-          {
-            "type": "command",
-            "if": "PowerShell(git -C *)",
-            "command": "pwsh",
-            "args": ["-NoProfile", "-NonInteractive", "-File", "{{CLAUDE_HOME}}/hooks/codegraph-search-guard.ps1", "pre", "git--C"],
-            "timeout": 30
-          },
-          {
-            "type": "command",
-            "if": "PowerShell(sed *)",
-            "command": "pwsh",
-            "args": ["-NoProfile", "-NonInteractive", "-File", "{{CLAUDE_HOME}}/hooks/codegraph-search-guard.ps1", "pre", "sed"],
-            "timeout": 30
-          },
-          {
-            "type": "command",
-            "if": "PowerShell(find *)",
-            "command": "pwsh",
-            "args": ["-NoProfile", "-NonInteractive", "-File", "{{CLAUDE_HOME}}/hooks/codegraph-search-guard.ps1", "pre", "find"],
-            "timeout": 30
-          },
-          {
-            "type": "command",
-            "if": "PowerShell(*function *)",
-            "command": "pwsh",
-            "args": ["-NoProfile", "-NonInteractive", "-File", "{{CLAUDE_HOME}}/hooks/tool-guard.ps1", "alias-function"],
-            "timeout": 30
-          },
-          {
-            "type": "command",
-            "if": "PowerShell(*filter *)",
-            "command": "pwsh",
-            "args": ["-NoProfile", "-NonInteractive", "-File", "{{CLAUDE_HOME}}/hooks/tool-guard.ps1", "alias-filter"],
-            "timeout": 30
-          },
-          {
-            "type": "command",
-            "if": "PowerShell(*git*commit*)",
-            "command": "pwsh",
-            "args": ["-NoProfile", "-NonInteractive", "-File", "{{CLAUDE_HOME}}/hooks/tool-guard.ps1", "git-commit"],
-            "timeout": 30
-          },
-          {
-            "type": "command",
-            "if": "PowerShell(*git*reset*)",
-            "command": "pwsh",
-            "args": ["-NoProfile", "-NonInteractive", "-File", "{{CLAUDE_HOME}}/hooks/tool-guard.ps1", "git-reset"],
-            "timeout": 30
-          },
-          {
-            "type": "command",
-            "if": "PowerShell(*git*restore*)",
-            "command": "pwsh",
-            "args": ["-NoProfile", "-NonInteractive", "-File", "{{CLAUDE_HOME}}/hooks/tool-guard.ps1", "git-restore"],
-            "timeout": 30
-          },
-          {
-            "type": "command",
-            "if": "PowerShell(*git*checkout*)",
-            "command": "pwsh",
-            "args": ["-NoProfile", "-NonInteractive", "-File", "{{CLAUDE_HOME}}/hooks/tool-guard.ps1", "git-checkout"],
-            "timeout": 30
-          },
-          {
-            "type": "command",
-            "if": "PowerShell(*git*rm *)",
-            "command": "pwsh",
-            "args": ["-NoProfile", "-NonInteractive", "-File", "{{CLAUDE_HOME}}/hooks/tool-guard.ps1", "git-rm"],
-            "timeout": 30
-          },
-          {
-            "type": "command",
-            "if": "PowerShell(*git*branch*-m*)",
-            "command": "pwsh",
-            "args": ["-NoProfile", "-NonInteractive", "-File", "{{CLAUDE_HOME}}/hooks/tool-guard.ps1", "git-branch-m"],
-            "timeout": 30
-          },
-          {
-            "type": "command",
-            "if": "PowerShell(*git*branch*-M*)",
-            "command": "pwsh",
-            "args": ["-NoProfile", "-NonInteractive", "-File", "{{CLAUDE_HOME}}/hooks/tool-guard.ps1", "git-branch-mforce"],
-            "timeout": 30
-          },
-          {
-            "type": "command",
-            "if": "PowerShell(*git*branch*--move*)",
-            "command": "pwsh",
-            "args": ["-NoProfile", "-NonInteractive", "-File", "{{CLAUDE_HOME}}/hooks/tool-guard.ps1", "git-branch-move"],
-            "timeout": 30
-          },
-          {
-            "type": "command",
-            "if": "PowerShell(*worktree add*)",
-            "command": "pwsh",
-            "args": ["-NoProfile", "-NonInteractive", "-File", "{{CLAUDE_HOME}}/hooks/tool-guard.ps1", "git-worktree"],
-            "timeout": 30
-          },
-          {
-            "type": "command",
-            "if": "PowerShell(*sed *)",
-            "command": "pwsh",
-            "args": ["-NoProfile", "-NonInteractive", "-File", "{{CLAUDE_HOME}}/hooks/tool-guard.ps1", "sed-in-place"],
-            "timeout": 30
-          },
-          {
-            "type": "command",
-            "if": "PowerShell(*git*commit*)",
-            "command": "pwsh",
-            "args": ["-NoProfile", "-NonInteractive", "-File", "{{CLAUDE_HOME}}/hooks/tool-guard.ps1", "attr-commit"],
+            "args": ["-NoProfile", "-NonInteractive", "-File", "{{CLAUDE_HOME}}/hooks/tool-guard.ps1"],
             "timeout": 30
           }
         ]
@@ -906,6 +524,15 @@
   "autoCompactWindow": 1000000,
   "tui": "fullscreen",
   "skipWorkflowUsageWarning": true,
-  "disableClaudeAiConnectors": true
+  "disableClaudeAiConnectors": true,
+  "disableWorkflows": true,
+  "skillOverrides": {
+    "anthropic-skills:computer-use": "user-invocable-only",
+    "anthropic-skills:deep-research": "user-invocable-only",
+    "anthropic-skills:docs": "user-invocable-only",
+    "anthropic-skills:google-workspace": "user-invocable-only",
+    "anthropic-skills:import-memory": "user-invocable-only",
+    "anthropic-skills:morning": "user-invocable-only"
+  }
 }
 

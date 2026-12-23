@@ -5,23 +5,25 @@ a text rule with a deterministic check. The script only denies or prints nothing
 "allow", and it never changes the command. The deny reason tells the agent what to do instead.
 The script has no opt-out.
 
-Each handler in `settings.json` has an `if` rule and a tag as the last argument. The script gets the
-tag in the param `$Rule`. The first part of the tag picks the guard. The deny log line has
-`(rule <tag>)`. A call that matches no `if` rule starts no `pwsh`.
+One handler with no `if` and no tag serves `Bash` and `PowerShell` (matcher `Bash|PowerShell`). It
+runs all 4 guards in one process. Why: Claude Code ignores `if` when it cannot split a Bash command,
+and then starts each handler. The `Write|Edit` matcher group has 4 handlers. Each one has an `if`
+rule, such as `Write(**/*.ps1)` or `Edit(**/*.psm1)`, and a tag as the last argument. The script
+gets the tag in the param `$Rule`. The tag is only for the log.
 
-## Guards and tags
+A cheap text test on the input runs first for each guard. A call that no test matches exits before
+the JSON parse. The `git`, sed, and attribution guards check only a `Bash` or `PowerShell` command.
+The first deny ends the run, so a call gets one deny.
 
-| Guard | Tags | Tools |
+## Guards and log words
+
+| Guard | Word after `rule` in the deny log | Tools |
 |---|---|---|
-| alias | `alias-function`, `alias-filter` | `Bash`, `PowerShell` |
-| alias | `alias-file-ps1`, `alias-file-psm1`, `alias-edit-ps1`, `alias-edit-psm1` | `Write`, `Edit` (matcher `Write\|Edit`) |
-| git | `git-commit`, `git-reset`, `git-restore`, `git-checkout`, `git-rm`, `git-branch-m`, `git-branch-mforce`, `git-branch-move`, `git-worktree` | `Bash`, `PowerShell` |
-| sed | `sed-in-place` | `Bash`, `PowerShell` |
-| commit attribution | `attr-commit` | `Bash`, `PowerShell` |
-
-That is 17 tags: 13 `Bash` handlers, 13 `PowerShell` handlers, and 4 `Write|Edit` handlers. The `if` rule is
-a glob such as `Bash(*git*commit*)`. A `Write|Edit` rule is `Write(**/*.ps1)` or `Edit(**/*.psm1)`.
-A cheap text test on the input runs first, so a call that cannot match exits before the JSON parse.
+| alias | `alias` | `Bash`, `PowerShell` |
+| alias | `alias-file-ps1`, `alias-file-psm1`, `alias-edit-ps1`, `alias-edit-psm1` (the tag) | `Write`, `Edit` (matcher `Write\|Edit`) |
+| git | `git` | `Bash`, `PowerShell` |
+| sed | `sed` | `Bash`, `PowerShell` |
+| commit attribution | `attr` | `Bash`, `PowerShell` |
 
 ## What each guard does
 
@@ -108,22 +110,24 @@ A cheap text test on the input runs first, so a call that cannot match exits bef
 - `permissions.deny` has 4 new entries (the `sed` entries above). The installer adds a deny entry and
   never removes one. A deleted entry stays on every machine, because there is no retire list for
   permission entries.
-- The hook handlers are in the `Bash`, `PowerShell`, and `Write|Edit` matcher groups of `PreToolUse`
+- The hook handlers are in the `Bash|PowerShell` and `Write|Edit` matcher groups of `PreToolUse`
   in `claude-home\settings.json`. The installer copies the `if` and `timeout` values (`docs\installer.md`).
 
 ## Log and failure
 
 - The log is `%USERPROFILE%\.claude\team-setup\tool-guard.log` (1 MB rotation to `tool-guard.log.1`).
-  A deny line is `<UTC time> [INFO] Denied <tool> for agent type "<type>": <word> (rule <tag>)`. It
-  holds no command text. An error line is `[ERROR] <exception type> at line <N>`.
+  A deny line is `<UTC time> [INFO] Denied <tool> for agent type "<type>": <word> (rule <name>)`. The
+  name is the tag, or with no tag the guard name (`alias`, `git`, `sed`, or `attr`). The line holds
+  no command text. An error line is `[ERROR] <exception type> at line <N>`.
 - It fails open: an error, an empty input, a payload that is not JSON, or a parse failure lets the
-  call run. A failed log write is ignored.
+  call run. An error in one guard does not stop the other guards. A failed log write is ignored.
 
 ## Latency
 
-Each call that matches an `if` rule starts `pwsh` once. The cost is about 0.8 to 1.1 s on a light load,
-and up to 3.5 s on a loaded machine. The `pwsh` start alone takes 0.55 to 1.7 s. `git commit -m x`
-starts 2 hooks (`git-commit`, `attr-commit`). `git status` starts none. `git checkout main` starts 1.
+Each `Bash` and `PowerShell` call starts 2 guard processes: this one and
+`codegraph-search-guard.ps1`. They run in parallel, so the wait is about 1 s in total. A `Write` or
+`Edit` call that matches an `if` rule starts `pwsh` once. One process costs about 0.8 to 1.1 s on a
+light load, and up to 3.5 s on a loaded machine. The `pwsh` start alone takes 0.55 to 1.7 s.
 
 ## Limits
 
@@ -149,7 +153,8 @@ Accepted gaps (the guard allows the call):
   that it does not know.
 - The sed guard does not read `bash -c` after a wrapper, such as `find . -exec bash -c 'sed -i ...' \;`.
 - In PowerShell, the cleaner reads the `#` in `${#}` as a comment start (not tested).
-- A very long line can slow the guard. When the hook reaches its timeout of 30 s, the call runs. With
+- A very long line can slow the guard. For a `Bash` or `PowerShell` call, the 4 guards share one
+  timeout. When the hook reaches its timeout of 30 s, the call runs. With
   1,600 heredoc openers on one line (28,429 characters), the alias guard took 5.1 to 6.2 s, and 9.97 s
   in one run. These times are below the timeout.
 - `perl -pi`, python, or node that edit a file in place.
@@ -165,4 +170,3 @@ Accepted gaps (the guard allows the call):
 - Whether the `if` glob is case-sensitive.
 - Whether `!` (bash mode in the prompt) runs hooks or deny entries.
 - Whether a deny entry such as `Bash(sed -i*)` matches after `xargs`.
-- Whether an `if` rule matches a command with a comment in the first line.

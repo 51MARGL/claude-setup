@@ -6,15 +6,15 @@
     for permission entries, so an allow entry is a permanent grant on each machine. The allow entries
     let the main session read `~/.claude/commands/orchestrate.md`, `~/.claude/team-rules/**`, and
     `STE.md` with no prompt. The allow entry `mcp__codegraph__codegraph_explore` lets the
-    `Explore` agent call CodeGraph with no prompt. The allow entry `mcp__playwright__browser_type`
+    main session and each agent call CodeGraph with no prompt. The allow entry `mcp__playwright__browser_type`
     lets the browser check of `tester` type into a field with no prompt. The deny list holds the
     other Playwright tools that run code or upload files. The main session reads the `orchestrate.md` path and the `team-rules` path again after a
-    compact. Claude Code reads with no approval only inside the working directory and the
+    compact. It loads the whole playbook with the Skill tool, and it reads single sections of the file. Claude Code reads with no approval only inside the working directory and the
     additional directories. The deny entries guard the usual command form. They are not a security
     boundary around the program.
   - `env` and other top-level keys (`model`, `effortLevel`, `attribution`, `tui`,
-    `skipWorkflowUsageWarning`, `disableClaudeAiConnectors`, `autoCompactWindow`,
-    `env.CODEGRAPH_TELEMETRY`, ...): the installer adds a key only when
+    `skipWorkflowUsageWarning`, `disableClaudeAiConnectors`, `disableWorkflows`, `skillOverrides`,
+    `autoCompactWindow`, `env.CODEGRAPH_TELEMETRY`, ...): the installer adds a key only when
     the user does not have it. A changed or deleted value never reaches an existing install. No retire
     list exists for these keys. The team value of `autoCompactWindow` is 1000000. A `modelSettings`
     entry of the user wins over it.
@@ -36,6 +36,11 @@
     exact matcher. The old guard group with the matcher `Grep|Glob|Bash|PowerShell` is in
     `$retiredTeamHooks`. A hook can have an `if` key, a
     permission rule that limits when the hook runs.
+    The `PreToolUse` groups with the matcher `Bash` and `PowerShell` are in `$retiredTeamHooks` too,
+    with 4 entries: one for `codegraph-search-guard.ps1` and one for `tool-guard.ps1` in each group.
+    A user's own hook in such a group stays. The removal runs at each install and compares the
+    matcher exactly. So a new team handler for one of these scripts needs a matcher text that differs
+    from each retired one, or the next install removes it first.
     The `Notification` hook of `notify.ps1` has the matcher
     `permission_prompt|elicitation_dialog|elicitation_url_dialog`.
   - `statusLine`: replaced.
@@ -101,8 +106,7 @@
     deletes the file when `used_percentage` is null or the used tokens are 0, such as after
     `/compact`. `suggest-compact.ps1` divides the used tokens by the window size. A snapshot that is
     too old for the used tokens still gives the window size.
-  - `main-session-rules.ps1` and `statusline.ps1` skip a UNC `cwd`, so they never touch a network
-    path.
+  - `statusline.ps1` skips a UNC `cwd`, so it never touches a network path.
   - `update.ps1` waits 5 s after it kills a timed-out child process.
   - `Test-StepFitsInHookTime` in `update.ps1` guards the fetch, the merge, the install, the install
     retry, and `npm prefix -g`. A step runs only when its timeout plus `$processKillWaitSeconds` (10 s)

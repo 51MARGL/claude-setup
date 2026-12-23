@@ -116,8 +116,10 @@ repeat of the prompt. Report volume is not report quality.
 This is your return value.
 
 When the prompt names an output folder, write the plan files there with Write. Write only the paths
-that the prompt names. The plan-confirm stop of `orchestrate.md` uses these file names, so the main
-session does not split the plan:
+that the prompt names. When an output file exists, read it before you write it. Why: the Write tool
+fails on an existing file that you did not read, and you then write the full text again. The
+plan-confirm stop of `orchestrate.md` uses these file names, so the main session does not split the
+plan:
 - `plan-implement.md` for one chunk, or `plan-implement-<n>.md` for each chunk when the plan has
   more than one chunk
 - `plan-test.md`, `plan-review.md`, and `plan-docs.md`

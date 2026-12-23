@@ -5,12 +5,12 @@ argument-hint: <design|feature|bugfix|test|refactor|review|custom> <description 
 
 # Orchestrate
 
-Run a named agent chain over the task in `$ARGUMENTS`. You are the orchestrator. You do not write
+Run a named agent chain over this task: `$ARGUMENTS`. You are the orchestrator. You do not write
 the code yourself. Each step is one agent invocation.
 
 ## Step 0 — pick the workflow, then show the chain
 
-1. Read the first word of `$ARGUMENTS`. If it names a workflow, use it. The rest is the task.
+1. Read the first word of the task text. If it names a workflow, use it. The rest is the task.
 2. **If the task is a reference instead of a description, resolve it first.** A reference is an
    Azure DevOps URL, a pull-request URL, or a bare work-item number. Read
    `~/.claude/team-rules/orchestrator/resolve-reference.md` and follow it. Skip this for a pull request.
@@ -67,7 +67,7 @@ Pass `model` on every `Agent` call. Default to these, and say in one line when y
 | `tester` | `sonnet` | `medium` | The test plan already names what to assert. Raise it to `opus` when its report says "Recommend `opus`", or when the tests must control concurrency or guard a published contract |
 | `reviewer` | `sonnet` | `medium` | Raise it to `opus` by the rules in "Reviewer model" of `~/.claude/team-rules/shared/review-guards.md` |
 | `devops`, `git` | `haiku` | `low` | Lookup and fixed rules. Raise it to `sonnet` when the report misses a rule or a file that you can see |
-| `Explore`, `explore-web` | `haiku` | `medium` | Search and flow summaries. Raise it to `sonnet` when the report misses a file that you can see. Raise `Explore` to `sonnet` for a flow over more than one project or more than about 5 steps |
+| `Explore`, `explore-web` | `haiku` | `medium` | Search and flow summaries. Raise it to `sonnet` only for a second run, when the `haiku` report missed a file or an answer that you need |
 | `docs-updater` | `sonnet` | `medium` | It decides which document the change made wrong, and it writes new text |
 | `general-purpose`, any other helper agent | `sonnet` | none | The task is open, so the agent file holds no rules for it |
 
@@ -173,8 +173,10 @@ counts, the guards, the open findings with `path:line`, and the chunk done (k of
 block, add the line `Next run: <agent> — <reason>`. `state.md` must hold every count, path,
 and caveat that the final report needs. Why: a compact can come first.
 
-Put the `state.md` Edit and the next `Agent` call in the same message. Do not spend a turn only on
-the `state.md` Edit. Do the same for the `findings.md` write when the next step starts at once.
+Put the `state.md` Edit in the same message as the next `Agent` call. Do not send it alone in the
+message before or after that call. While another agent runs, keep the change for the next `Agent`
+call. Send the Edit alone only before a stop or the final report. Do the same for the `findings.md`
+write when the next step starts at once.
 
 Then check the compact gates below. At each gate, read the sections of its reread list that you
 did not read since the last compact (see `orchestrator/after-compact.md`), also when no compact runs. When no

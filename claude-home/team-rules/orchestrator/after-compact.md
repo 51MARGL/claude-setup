@@ -5,7 +5,10 @@ Read this file when the user says "go" or "continue" after a gate.
 Why: a compact turns the earlier reads into a summary, and a step must not run from memory. Read
 only the files that the next steps use.
 
-After a compact, Claude Code injects `orchestrate.md` again. Read the files in the table below.
+After a compact, Claude Code injects `orchestrate.md` again only when `/orchestrate` or the Skill
+tool loaded it. When the playbook is not in your context, load it with the Skill tool
+(`orchestrate`), not with Read. Do not start Step 0 again. Continue at the step in `state.md`.
+Read the files in the table below.
 Find the gate in the table.
 
 | Gate | Other files | Step files |
