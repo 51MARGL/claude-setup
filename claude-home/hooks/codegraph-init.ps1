@@ -33,12 +33,9 @@ function Write-InitLog {
 }
 
 function Write-HookMessage {
-    param([string]$Text, [string]$AdditionalContext)
+    param([string]$Text)
 
     $hookOutput = @{ systemMessage = $Text }
-    if ($AdditionalContext) {
-        $hookOutput['hookSpecificOutput'] = @{ hookEventName = 'SessionStart'; additionalContext = $AdditionalContext }
-    }
     Write-Output ($hookOutput | ConvertTo-Json -Depth 5 -Compress -EscapeHandling EscapeNonAscii)
 }
 
@@ -181,7 +178,7 @@ function Initialize-CodeGraphIndex {
         Remove-Item -LiteralPath $failureMarkerPath -Force -ErrorAction SilentlyContinue
         Write-InitLog 'INFO' "codegraph init finished in $TopLevel."
         if ($Report) {
-            Write-HookMessage "CodeGraph indexed $TopLevel in $([int][Math]::Round($initStopwatch.Elapsed.TotalSeconds)) s." -AdditionalContext 'This repo has a CodeGraph index. Call the `codegraph_explore` tool first to find a symbol, its callers, or its usages. If the tool is deferred, load it with ToolSearch `select:mcp__codegraph__codegraph_explore`. Send a question about how code works, and a symbol search, to the `Explore` agent in this session. It calls this tool and returns a short answer.'
+            Write-HookMessage "CodeGraph indexed $TopLevel in $([int][Math]::Round($initStopwatch.Elapsed.TotalSeconds)) s."
         }
     } finally {
         if ($ownsMutex) { $mutex.ReleaseMutex() }

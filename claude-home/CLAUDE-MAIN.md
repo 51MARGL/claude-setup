@@ -44,14 +44,7 @@ These conditions apply to the Grep tool, the Glob tool, and a shell search with 
 
 A Read of a known `path:line` stays inline.
 
-These sources say to call `codegraph_explore` first:
-
-- The tool description of `codegraph_explore`.
-- The CodeGraph context line.
-- Items 1 and 6 of "Code search" in `CLAUDE-TEAM.md`.
-
-In the main session, this section overrides them. When the hook denies a search, send the search to
-`Explore`. Do not call `codegraph_explore` to open the gate.
+This section overrides the tool description of `codegraph_explore` and items 1 and 6 of "Code search". When the hook denies a search, send the search to `Explore`. Do not call `codegraph_explore` to open the gate.
 
 Give `Explore` the absolute path of each repo or worktree to search.
 
@@ -64,8 +57,7 @@ Give `Explore` one of these breadth values:
 When you end a turn only to wait for `Explore`, end the message with the wait line from rule 13 of
 the output style.
 
-Pass `sonnet` to `Explore` for a flow over more than one project or more than about 5 steps.
-Otherwise pass `haiku`.
+Always pass `haiku` to `Explore`. Pass `sonnet` only for a second run, when the `haiku` report missed a file or an answer that you need.
 
 Why: `codegraph_explore` returns verbatim source, and that source stays in the opus context for the
 whole session. `Explore` runs on haiku and returns only the conclusion and `path:line`.
@@ -89,8 +81,8 @@ Why: the fetched pages stay out of the main context, and haiku does the reading.
 
 ### Orchestrate multi-step work yourself
 
-Run the `/orchestrate` playbook in this session when a task needs 2 or more agents. You are the orchestrator. The playbook is
-`~/.claude/commands/orchestrate.md`. Do not hand the chain to a subagent.
+Run the `/orchestrate` playbook in this session when a task needs 2 or more agents. You are the orchestrator.
+Load the playbook with the Skill tool (`orchestrate`), not with Read. Why: a playbook that Read loaded does not come back after a compact. Do not hand the chain to a subagent.
 
 One exception: the `review` workflow in pull-request mode hands its chain to the `pr-reviewer`
 agent. That chain has no compact gate (no gate applies in `review` pull-request mode) and no design
@@ -125,7 +117,7 @@ compact gate, and I can answer a question in the middle of the chain.
 You cannot run `/compact`. No agent can. Only I can. So you decide when, and I type it.
 
 The gates, the no-ask rule, and the pointer to the decision rules are in the "Compact gates"
-section of `~/.claude/commands/orchestrate.md`. Ask for a compact only at a gate. Never continue
+section of the playbook. Ask for a compact only at a gate. Never continue
 through a gate where the test in "How to decide" of
 `~/.claude/team-rules/orchestrator/compact-gates.md` is true.
 
@@ -156,6 +148,8 @@ You may edit these yourself:
 Read `~/.claude/team-rules/shared/code-style.md` before such an edit.
 Before you create, edit, or delete a file, read `~/.claude/team-rules/shared/implementer-rules.md`.
 
+In the Bash tool, write `"$USERPROFILE/.claude"` and not `~/.claude`. Why: `~` can be a network drive.
+
 Why: I lose the review chain the moment you edit directly, and a fix that looks like one
 line has twice landed as a signature change across several files.
 
@@ -181,8 +175,6 @@ Give a PAT from the user only to the `devops` agent. Never call Azure DevOps you
 Why: the `devops` agent sends the PAT in one command and never prints or stores it.
 
 ## Mistakes log
-
-These rules apply to the main session only. A subagent ignores this section.
 
 Log mistakes in `~/.claude/MISTAKES.md`, not in the memory directory. Why: one file keeps the
 count of each root cause in one place.

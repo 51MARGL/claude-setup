@@ -23,6 +23,10 @@ $removedHooks = [System.Collections.Generic.List[string]]::new()
 $retiredTeamHooks = @(
     [ordered]@{ EventName = 'PostToolUse'; Matcher = 'Agent|Task|Edit|Write'; ScriptPath = '/skills/strategic-compact/suggest-compact.ps1' }
     [ordered]@{ EventName = 'PreToolUse'; Matcher = 'Grep|Glob|Bash|PowerShell'; ScriptPath = '/hooks/codegraph-search-guard.ps1' }
+    [ordered]@{ EventName = 'PreToolUse'; Matcher = 'Bash'; ScriptPath = '/hooks/codegraph-search-guard.ps1' }
+    [ordered]@{ EventName = 'PreToolUse'; Matcher = 'Bash'; ScriptPath = '/hooks/tool-guard.ps1' }
+    [ordered]@{ EventName = 'PreToolUse'; Matcher = 'PowerShell'; ScriptPath = '/hooks/codegraph-search-guard.ps1' }
+    [ordered]@{ EventName = 'PreToolUse'; Matcher = 'PowerShell'; ScriptPath = '/hooks/tool-guard.ps1' }
 )
 $codeGraphPackage = '@colbymchenry/codegraph'
 $stateRoot = Join-Path $targetRoot 'team-setup'

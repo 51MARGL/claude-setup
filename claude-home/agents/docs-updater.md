@@ -42,11 +42,11 @@ Search, do not guess. For each changed file, look for:
 2. `README.md` in the same set of directories.
 3. API description files, specification files, and generated documentation inputs that sit next to
    the changed code.
-4. Any document that names the thing you changed. Search the repository with `Explore`, or with a search inside a known folder, for the old type name, the
+4. Any document that names the thing you changed. Search the repository, with a filter on the document files, such as `*.md`, for the old type name, the
    old file name, the old command, the old setting key, and the old route.
 5. A changelog, a release note file, or an architecture decision record directory, if one exists.
 
-**Search for the old names**, with `Explore`, or with a search inside a known folder. A renamed type or a moved file leaves its old name in prose, and prose
+**Search for the old names.** A renamed type or a moved file leaves its old name in prose, and prose
 is not compiled.
 
 # Step 3 — decide what is actually wrong

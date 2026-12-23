@@ -19,7 +19,9 @@ succeeds.
 
 ## Commands
 
-There is no build and no test suite. Use these checks:
+There is no build. `tests\Test-Guards.ps1` tests the guard hooks, two session-start hooks, and the
+guard settings. It has 78 cases, takes less than 60 s, and uses a test profile, not your own. To test the
+hooks of another folder, pass `-HooksRoot <folder>`. Use these checks:
 
 ```powershell
 # Parse a script
@@ -33,6 +35,12 @@ $errors = $null; [System.Management.Automation.Language.Parser]::ParseFile("$PWD
 
 # Check the size of orchestrate.md (18,500 or less)
 (Get-Content -Raw claude-home\commands\orchestrate.md).Length
+
+# Check the size of CLAUDE-MAIN.md (9,500 or less)
+(Get-Content -Raw claude-home\CLAUDE-MAIN.md).Length
+
+# Run the guard tests after a change to a guard script
+pwsh -NoProfile -File tests\Test-Guards.ps1
 ```
 
 `install.ps1` and `update.ps1` need PowerShell 7.2.
@@ -53,7 +61,7 @@ the installed copy. The next automatic update overwrites an edited installed fil
   Before a change to `mcp\servers.json` or `Install-CodeGraph`, read `docs\installer.md`.
 - **`hooks\codegraph-init.ps1`**: a synchronous `SessionStart` hook that runs `codegraph init` in each git repo that has no index. A `worktree` mode indexes a new worktree. It has no opt-out.
   Before a change to `codegraph-init.ps1`, read `docs\codegraph-hooks.md`.
-- **`hooks\codegraph-search-guard.ps1`**: a `PreToolUse` hook (mode `pre`) and a `PostToolUse` hook (mode `post`). The `pre` mode denies a code search inside a CodeGraph index until the agent calls `codegraph_explore` or sends the search to `Explore`. It fails open, and it has no opt-out.
+- **`hooks\codegraph-search-guard.ps1`**: a `PreToolUse` hook (mode `pre`) and a `PostToolUse` hook (mode `post`). The `pre` mode denies a code search inside a CodeGraph index. Then a subagent calls `codegraph_explore`, and the main session sends the search to `Explore`. It fails open, and it has no opt-out.
   Before a change to `codegraph-search-guard.ps1`, read `docs\codegraph-hooks.md`.
 - **`hooks\tool-guard.ps1`**: a `PreToolUse` hook with 4 guards that back up text rules: the alias ban, the `git` agent commands, `sed -i`, and an AI attribution line in a commit message. It denies, never allows, fails open, and has no opt-out.
   Before a change to `tool-guard.ps1`, or to a `tool-guard.ps1` handler or a `sed` deny entry in `settings.json`, read `docs\tool-guard.md`.
@@ -65,8 +73,8 @@ the installed copy. The next automatic update overwrites an edited installed fil
   `@~/.claude/STE.md`. It holds a trigger line (not the text) for "Code style" and for "Mark what is new to
   the repository". The text lives in `team-rules\shared\code-style.md` and
   `team-rules\shared\new-to-repo.md`.
-- **`CLAUDE-SUBAGENT.md`**: copied. It holds the section "Send code questions and searches to
-  Explore" for subagents. `CLAUDE-TEAM.md` does not hold it, because the agents with
+- **`CLAUDE-SUBAGENT.md`**: copied. It holds the section "Call CodeGraph yourself for code questions
+  and searches" for subagents. `CLAUDE-TEAM.md` does not hold it, because the agents with
   `omitClaudeMd: true` and `Explore` do not need it.
 - **`hooks\subagent-rules.ps1`**: a `SubagentStart` hook (timeout 30). The matcher
   `^(?!(Explore|explore-web|git|devops|pr-reviewer|claude-code-guide|statusline-setup)$)` skips 7 agent
@@ -80,8 +88,6 @@ the installed copy. The next automatic update overwrites an edited installed fil
   `hooks\main-session-rules.ps1` (a `SessionStart` hook) prints it as context. A subagent gets no
   copy, because the hook exits when `agent_id` is set. The hook runs at `startup|resume|clear|compact`.
   When the file is missing or the read fails, the hook shows a message that the rules did not load.
-  The hook walks up from `cwd` to the first folder with `.git`. It adds the CodeGraph context line
-  when `<root>\.codegraph\codegraph.db` exists and `codegraph.cmd` is on `PATH`.
 - **`team-rules\`**: copied. It holds 39 files in 5 groups. Step 0 of `commands\orchestrate.md` reads
   only the files of the chosen workflow.
   - `workflows\`, 7 files: `design.md`, `feature.md`, `bugfix.md`, `test.md`, `refactor.md`,
@@ -218,28 +224,25 @@ Several files hold the same fact. When you change one, change the others in the 
 15. **The agents with the CodeGraph tool**: the `tools:` line of `architect`, `planner`,
     `reviewer`, `docs-updater`, `tester`, `explore`, and the 4 developer agents (`dotnet-developer`,
     `frontend-developer`, `powershell-developer`, `container-developer`) has
-    `mcp__codegraph__codegraph_explore`. `git`, `devops`, `pr-reviewer`, `markdown-developer`, and
-    `explore-web` do not get it. The `tools:` line of `pr-reviewer`, `markdown-developer`, and the 9
+    `mcp__codegraph__codegraph_explore`, and so has `markdown-developer`. `git`, `devops`,
+    `pr-reviewer`, and `explore-web` do not get it. The `tools:` line of `pr-reviewer` and the 10
     agents with the CodeGraph tool, except `explore`, has `Agent`. Every agent file has a `tools:`
     line. An agent with no `tools:` line gets all tools, a skill list, and a deferred-tool list.
     Its start context is much larger. The limit to the `Explore` agent is a prompt rule only.
     Claude Code ignores `Agent(Explore)` in the `tools:` line of a subagent. Keep this
     list the same in `README.md` ("MCP servers").
-16. **The CodeGraph context line** ("This repo has a CodeGraph index. Call the `codegraph_explore`
-    tool first ..."): `main-session-rules.ps1` and `codegraph-init.ps1`. Keep the two texts
-    identical. The line has 5 sentences: 3 shared sentences and 2 sentences that send code questions
-    to `Explore`. The deny reason in `codegraph-search-guard.ps1` has only the 3 shared sentences,
-    and only for the agent type `Explore`. Every other agent type, also the main session, gets a
-    deny reason that sends the search to `Explore`.
-17. **The `Explore` routing rule**: the section "Send code questions and searches to Explore" in
-    `claude-home\CLAUDE-MAIN.md` (main session) and in `claude-home\CLAUDE-SUBAGENT.md` (subagents).
-    Keep the same source list (it has no deny reason, because the guard sends every agent type
-    except `Explore` to `Explore`), the override sentence, the path sentence, the Grep and Glob
-    conditions, the breadth values, and the `sonnet` or `haiku` rule. The `Model policy` row of `orchestrate.md` has the
-    `sonnet` rule too. The `codegraph_explore` conditions differ on purpose: the subagent text is
-    wider (1 to 3 named symbols, 1 or 2 calls). The inline search conditions (the folder below the
-    repo root, 1 to 3 tool calls, the shell search forms, the rule to send an empty result to
-    `Explore`) are the same in both files. The wait rule after an `Explore` start is only in
+16. **The deny reason of the search guard**: `codegraph-search-guard.ps1` has two texts. A subagent
+    (`agent_id` set) gets 3 sentences: the repo has an index, call `codegraph_explore` first, and
+    load a deferred tool with ToolSearch. It must agree with `claude-home\CLAUDE-SUBAGENT.md`. The
+    main session gets the text that names `Explore`. It must agree with
+    `claude-home\CLAUDE-MAIN.md`. No hook adds a CodeGraph line to the session context.
+17. **The `Explore` rules**: `claude-home\CLAUDE-MAIN.md` ("Send code questions and searches to
+    Explore") sends the code questions of the main session to `Explore`.
+    `claude-home\CLAUDE-SUBAGENT.md` ("Call CodeGraph yourself for code questions and searches") says
+    that an agent calls CodeGraph itself, and names the 2 cases for an `Explore` start. Keep the same
+    path sentence, breadth values, and `haiku` rule in both files. The `Model policy` row of
+    `orchestrate.md` has the `haiku` rule too. The source list, the override sentence, and the inline
+    search conditions are only in `CLAUDE-MAIN.md`. The wait rule after an `Explore` start is only in
     `CLAUDE-SUBAGENT.md`. `CLAUDE-MAIN.md` has one sentence for the wait line (rule 13 of `audhd.md`).
     The main session waits by the rule in `orchestrate.md` ("When you end a turn only to wait for a
     background agent"). It does no search of its own that `Explore` can duplicate.
@@ -260,7 +263,8 @@ Several files hold the same fact. When you change one, change the others in the 
     letters A to D and the no-ask rule. `claude-home\team-rules\orchestrator\compact-gates.md` holds "How to decide",
     "How to ask", and "After a compact". `orchestrator\after-compact.md` lists the files to read again.
     The message condition of a gate ("since the last compact, or since the session start when no
-    compact ran") is the same in `orchestrate.md` and `compact-gates.md`. Gate A between two
+    compact ran") is the same in `orchestrate.md`, `compact-gates.md`, and "Outside an agent chain"
+    of `claude-home\skills\strategic-compact\SKILL.md`. Gate A between two
     design agents is in `orchestrate.md`, `compact-gates.md`, and `orchestrator\decision-round.md`.
     Gate D comes after the final report, and after the commit when the chain has a change to commit.
     `orchestrate.md`, `orchestrator\final-report.md`, `orchestrator\after-compact.md`, and
@@ -335,13 +339,14 @@ Several files hold the same fact. When you change one, change the others in the 
 - An agent file with the name of a built-in agent (`Explore`) overrides that built-in agent in every
   session.
 - The `git` agent never adds a `Co-Authored-By:` line or any other AI attribution line to a commit
-  message. The `PreToolUse` hook `tool-guard.ps1` (tag `attr-commit`) also denies such a commit for
+  message. The `PreToolUse` hook `tool-guard.ps1` (log word `attr`) also denies such a commit for
   every caller, also the `git` agent.
 - `MISTAKES.md` belongs to each user and is not in this repository. A rule from it goes into
   `CLAUDE-TEAM.md`, `CLAUDE-MAIN.md`, or an agent file here, through a pull request.
 - Keep `claude-home\commands\orchestrate.md` at 18,500 characters or less. Why: after a compact,
   Claude Code injects the skill again and cuts it at 20,000 characters. Move a rarely used section
   to a file in `claude-home\team-rules\` and add its path to `$sensitivePaths`.
-- Keep `claude-home\CLAUDE-MAIN.md` small. Why: the `SessionStart` hook prints this file, and as far
-  as we know, Claude Code cuts hook output at 10,000 characters. Put long rule text in a file in
+- Keep `claude-home\CLAUDE-MAIN.md` at 9,500 characters or less. Why: the `SessionStart` hook prints
+  this file. Claude Code replaces hook output over 10,000 characters with a file path and a preview
+  of about 2,000 characters, and the rest does not reach the model. Put long rule text in a file in
   `claude-home\team-rules\` and keep only a trigger line here.

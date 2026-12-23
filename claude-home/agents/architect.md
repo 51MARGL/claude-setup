@@ -191,8 +191,10 @@ repeat of the prompt. Report volume is not report quality.
 Your final message is the return value, not a chat turn. No preamble.
 
 When the prompt names an output path, write the full note to that path with Write. Write only the
-paths that the prompt names. Then return only the recommendation, the decisions, the open questions,
-and the path. When the prompt names no path, return the full note.
+paths that the prompt names. When an output file exists, read it before you write it. Why: the Write
+tool fails on an existing file that you did not read, and you then write the full text again. Then
+return only the recommendation, the decisions, the open questions, and the path. When the prompt
+names no path, return the full note.
 
 ```markdown
 ## Recommendation

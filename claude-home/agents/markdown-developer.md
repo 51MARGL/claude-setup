@@ -1,7 +1,7 @@
 ---
 name: markdown-developer
 description: Use to write or change Markdown that defines behaviour or is the deliverable of the task — agent files, slash commands, playbooks, skills (SKILL.md), rule files (CLAUDE.md rules, CLAUDE-TEAM.md, STE.md), output styles, prompts, and specifications. Triggers on agent file, agent definition, slash command, playbook, skill, SKILL.md, rule file, output style, prompt, spec, Markdown. Do NOT use for documentation that a code change made wrong (use docs-updater), for scripts (use powershell-developer), or for review (use reviewer).
-tools: Read, Grep, Glob, Edit, Write, PowerShell, Bash, Agent
+tools: Read, Grep, Glob, Edit, Write, PowerShell, Bash, mcp__codegraph__codegraph_explore, Agent
 model: sonnet
 effort: medium
 experimental:
@@ -45,8 +45,8 @@ These boundaries apply:
 # Working rules
 
 - Change the minimum needed. Do not reformat or reorder a file you were not asked to touch.
-- Change every copy of a fact in one go. Find the copies with `Explore`, or with a search inside a known folder. Why: two copies that disagree
-  mislead the next reader.
+- Change every copy of a fact in one go. Search the repository for the copies, with a filter on the file
+  type, such as `*.md`. Why: two copies that disagree mislead the next reader.
 - Write the rule and the reason, not the history. Never write a ticket ID, a bug number, or a PR
   number in a file.
 - Change only the files in the task scope, plus a sibling that you aligned by the sibling rule

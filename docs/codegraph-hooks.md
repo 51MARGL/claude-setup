@@ -5,7 +5,7 @@
   repo that has no index. The first start in such a repo waits for the init. It does nothing in a repo
   that tracks `.codegraph` (any letter case), and also when `git ls-files` fails. The script kills
   its own process tree after 570 s, below the hook timeout. After a success it prints "CodeGraph
-  indexed <repo> in <N> s." and returns `additionalContext` with the CodeGraph context line. After a failure or a timeout it prints "CodeGraph init failed in <repo>.
+  indexed <repo> in <N> s." It returns no `additionalContext`. After a failure or a timeout it prints "CodeGraph init failed in <repo>.
   The hook tries again after 24 h. See <log>." and writes
   `%USERPROFILE%\.claude\team-setup\codegraph-init-<hash>.failed`. It skips that repo for 24 h. A
   success deletes the file. A pending marker
@@ -13,7 +13,9 @@
   init run init again. Every other path prints nothing. The `codegraph` MCP server looks for the
   index again at each tool call, so the index works in the same session. It adds `.codegraph/` to `.git/info/exclude` (the common dir, so all worktrees) to keep `git status`
   clean and to stop `git add -A` from adding `.codegraph/.gitignore`. It has no opt-out.
-  The skip rules: no `codegraph` or `git` on `PATH`, an empty or UNC `cwd`, a call from a subagent
+  The log is `%USERPROFILE%\.claude\team-setup\codegraph-init.log` (1 MB rotation).
+  The skip rules: no `codegraph` or `git` on `PATH`, an empty or UNC `cwd`, a folder outside a git
+  repo, a call from a subagent
   (`agent_id` set, `startup` mode), the home folder or a drive root, a path with a `cmd.exe`
   metacharacter, another session that holds the init lock, an index that exists with no pending marker,
   a repo that tracks `.codegraph`, and a repo with a `.failed` marker under 24 h old.
@@ -25,11 +27,9 @@
     call, it reads `git -C` only in the `worktree add` segment. It skips UNC paths. It deletes
     `.failed` and `.pending` markers older than 30 days. The `SessionStart` behaviour is the same.
 - **`hooks\codegraph-search-guard.ps1`**: one script with the mode `pre` or `post`.
-  - `pre`: a synchronous `PreToolUse` hook (timeout 30). It has 3 matcher groups: `Grep|Glob` with
-    no `if`, `Bash` with 13 handlers, and `PowerShell` with 14 handlers. Each `Bash` and `PowerShell`
-    handler has an `if` rule for one search form, such as `Bash(rg *)`, and a rule tag as the last
-    argument. The script gets the tag in the param `$Rule` and writes it in the deny log line as
-    `(rule <tag>)`. It denies a
+  - `pre`: a synchronous `PreToolUse` hook (timeout 30). It has 2 matcher groups, `Grep|Glob` and
+    `Bash|PowerShell`, with 1 handler of this script each and no `if`. The `Bash|PowerShell` group
+    also holds the handler of `tool-guard.ps1`. It denies a
     code search when all of these are true: the call is a search (the Grep tool, or a shell segment
     that starts with `grep`, `egrep`, `fgrep`, `rg`, `findstr`, `Select-String`, `sls`, `git grep`,
     `xargs grep`, `sed` with a regex address, or `Select-String` after `Get-ChildItem`, `gci`, `dir`, or `ls`) and the filter is
@@ -42,6 +42,17 @@
     `codegraph.cmd` is on `PATH`; `agent_type`
     is not `git`, `devops`, `pr-reviewer`, `claude-code-guide`, or `statusline-setup`; and the gate of
     this session and agent is closed, or the search is a blocked symbol search (see below).
+  - Search forms in the shell: the hook gets each `Bash` and `PowerShell` command, so its search
+    list holds for both shells and for each way to write a command. It also denies these forms:
+    - In PowerShell: `egrep`, `fgrep`, `xargs grep`, `grep.exe`,
+      `Microsoft.PowerShell.Utility\Select-String`, and `git --no-pager grep`.
+    - In Bash: `Select-String`, `sls`, `gci -Recurse`, `Get-ChildItem -Recurse`,
+      `git --no-pager grep`, `git -c <x> grep`, `git --no-pager ls-files`, `/usr/bin/grep`, and
+      `\grep`.
+
+    Why: Claude Code ignores `if` when it cannot split a Bash command, and then starts each handler.
+    So the script, not an `if` rule, decides what a search is. The team accepts that these rare
+    forms are denied too.
   - Path and command rules:
     - Before the split into segments, `Remove-NonCommandText` removes comments, heredoc bodies,
       here-string bodies, and PowerShell block comments, and it joins continued lines (`\` in Bash,
@@ -131,16 +142,14 @@
     for each deny, with only the tool name, the agent type, and the search command word. A symbol
     deny adds the word `symbol`. The log has no pattern and no symbol name.
     The deny reason also tells the agent not to repeat the search with another tool. It depends on
-    the agent type. For the type `Explore`, it tells the agent to call `codegraph_explore` (the 3
-    shared sentences of item 16), and a symbol deny names the blocked symbols and says that a search
-    for the same names runs after one CodeGraph call. For every other type, also an empty type (the
-    main session), it tells the agent to send the search to `Explore` with the `Agent` tool and not
-    to call `codegraph_explore` and then repeat the search. A symbol deny gives the blocked symbol
-    names to `Explore`. Why: a call to `codegraph_explore` by an agent that is not `Explore` filled
-    its context with source, and then the agent ran the same search.
-  - Accepted cost: the rule in "Send code questions and searches to Explore" (in `CLAUDE-SUBAGENT.md`) tells a subagent not to
-    call `codegraph_explore` only to open the gate. In a subagent, a closed gate can still deny the
-    first inline code search once (Grep, Glob, or a shell search).
+    `agent_id`. A subagent (`agent_id` set) gets the text "Call the `codegraph_explore` tool first",
+    and a symbol deny names the blocked symbols and says that a search for the same names runs after
+    one CodeGraph call. The main session (no `agent_id`) gets the text that tells it to send the
+    search to `Explore` with the `Agent` tool, and not to call `codegraph_explore` and then repeat
+    the search. A symbol deny gives the blocked symbol names to `Explore`. Why a subagent calls
+    CodeGraph itself: it does not wait for another agent, and it uses the source for its own work.
+  - Accepted cost: the source fills the context of the subagent. A subagent can also run the same
+    search again after the CodeGraph call.
   - File-name search rules: `find` counts its `-name`, `-iname`, `-path`, `-ipath`, `-wholename`, and
     `-iwholename` values. It counts `-path` only with a wildcard, and `-regex` only with a code
     extension. A listing counts its `-Filter`, `-Include`, and wildcard values, and only with
@@ -163,8 +172,8 @@
     for the shape of a name, so a symbol in a pattern with regex syntax is not found, and a
     camelCase word that is not a symbol is blocked. The no-code folder check counts a folder as code
     after 5,000 files or 300 ms. The file-list and shell-operand exceptions need a file that exists
-    now. A name that does not exist yet is searched as usual. The deny count is not atomic. Each Grep and Glob call, and each
-    Bash or PowerShell call that matches a search form in an `if` rule, starts `pwsh` once (about 1 s).
-    A command that matches no `if` rule starts no `pwsh`. A search that
+    now. A name that does not exist yet is searched as usual. The deny count is not atomic. Each Grep, Glob,
+    Bash, and PowerShell call starts `pwsh` once for this guard (about 1 s). A command with no search
+    word exits before the JSON parse. A search that
     reaches an index costs about 2 s more, because the status call starts node. A repo path with a
     space or one of the characters in "Index check" gets no guard. The hook has no opt-out.

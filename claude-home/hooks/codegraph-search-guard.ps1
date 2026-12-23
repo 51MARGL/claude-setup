@@ -1,4 +1,4 @@
-param([string]$Mode, [string]$Rule)
+param([string]$Mode)
 
 $ErrorActionPreference = 'Stop'
 
@@ -1053,10 +1053,9 @@ try {
     }
 
     $logWord = if ($isSymbolDeny) { "$searchCommandWord symbol" } else { $searchCommandWord }
-    $ruleSuffix = if ($Rule) { ' (rule {0})' -f $Rule } else { '' }
-    Write-GuardLog 'INFO' ('Denied {0} for agent type "{1}": {2}{3}' -f $toolName, $agentType, $logWord, $ruleSuffix)
+    Write-GuardLog 'INFO' ('Denied {0} for agent type "{1}": {2}' -f $toolName, $agentType, $logWord)
 
-    if ($agentType -eq 'Explore') {
+    if ($agentId) {
         $denyReason = 'This repo has a CodeGraph index. Call the `codegraph_explore` tool first to find a symbol, its callers, or its usages. If the tool is deferred, load it with ToolSearch `select:mcp__codegraph__codegraph_explore`. Do not repeat the blocked search with Glob, find, Get-ChildItem, or another tool.'
         if ($isSymbolDeny) {
             $denyReason += " This hook blocked a search for these symbol names: $($blockedSymbolNames -join ', '). Call ``codegraph_explore`` with these names. Add the file names when you know them. After one CodeGraph call, a search for the same names runs."

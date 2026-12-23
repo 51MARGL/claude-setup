@@ -63,7 +63,8 @@ function Write-GuardLog {
 function Write-GuardDeny {
     param([string]$Reason, [string]$LogWord)
 
-    Write-GuardLog 'INFO' ('Denied {0} for agent type "{1}": {2} (rule {3})' -f $toolName, $agentType, $LogWord, $Rule)
+    $logRule = if ($Rule) { $Rule } else { $guardName }
+    Write-GuardLog 'INFO' ('Denied {0} for agent type "{1}": {2} (rule {3})' -f $toolName, $agentType, $LogWord, $logRule)
     $hookOutput = @{
         hookSpecificOutput = @{
             hookEventName            = 'PreToolUse'
@@ -693,22 +694,13 @@ try {
     $payloadText = [Console]::In.ReadToEnd()
     if ([string]::IsNullOrWhiteSpace($payloadText)) { exit 0 }
 
-    $ruleFamily = switch -Regex ($Rule) {
-        '^alias-' { 'alias' }
-        '^git-' { 'git' }
-        '^sed-in-place$' { 'sed' }
-        '^attr-' { 'attr' }
-        default { '' }
-    }
-    if (-not $ruleFamily) { exit 0 }
-
-    $isCandidate = switch ($ruleFamily) {
-        'alias' { $payloadText -match '(?i)function|filter' -or ($payloadText -match '"tool_name"\s*:\s*"(Edit|Write)"' -and $payloadText -match '(?i)\.(ps1|psm1)') }
-        'git' { $payloadText -match '(?i)git' }
-        'sed' { $payloadText -match '(?i)sed' }
-        'attr' { $payloadText -match '(?i)git' -and $payloadText -match '(?i)commit' }
-    }
-    if (-not $isCandidate) { exit 0 }
+    $candidateGuards = @(
+        if ($payloadText -match '(?i)function|filter' -or ($payloadText -match '"tool_name"\s*:\s*"(Edit|Write)"' -and $payloadText -match '(?i)\.(ps1|psm1)')) { 'alias' }
+        if ($payloadText -match '(?i)git') { 'git' }
+        if ($payloadText -match '(?i)sed') { 'sed' }
+        if ($payloadText -match '(?i)git' -and $payloadText -match '(?i)commit') { 'attr' }
+    )
+    if ($candidateGuards.Count -eq 0) { exit 0 }
 
     $payload = $payloadText | ConvertFrom-Json
     if (-not $payload) { exit 0 }
@@ -717,19 +709,28 @@ try {
     $agentType = [string]$payload.agent_type
     if (-not $toolInput) { exit 0 }
 
-    if ($ruleFamily -eq 'alias') {
-        Test-AliasGuard
-        exit 0
-    }
-
-    if ($toolName -notin 'Bash', 'PowerShell') { exit 0 }
     $commandText = [string]$toolInput.command
-    if ([string]::IsNullOrWhiteSpace($commandText)) { exit 0 }
+    $isCommandCall = $toolName -in 'Bash', 'PowerShell' -and -not [string]::IsNullOrWhiteSpace($commandText)
+    $hasCommandSegments = $false
 
-    $commandSegments = ConvertTo-CommandSegments -CommandText (Remove-NonCommandText -CommandText $commandText -ToolName $toolName) -ToolName $toolName
-    if ($ruleFamily -eq 'git') { Test-GitGuard -Segments $commandSegments }
-    if ($ruleFamily -eq 'sed') { Test-SedGuard -Segments $commandSegments }
-    if ($ruleFamily -eq 'attr') { Test-AttributionGuard -Segments $commandSegments }
+    foreach ($guardName in $candidateGuards) {
+        if ($guardName -ne 'alias' -and -not $isCommandCall) { continue }
+        try {
+            if ($guardName -eq 'alias') {
+                Test-AliasGuard
+                continue
+            }
+            if (-not $hasCommandSegments) {
+                $commandSegments = ConvertTo-CommandSegments -CommandText (Remove-NonCommandText -CommandText $commandText -ToolName $toolName) -ToolName $toolName
+                $hasCommandSegments = $true
+            }
+            if ($guardName -eq 'git') { Test-GitGuard -Segments $commandSegments }
+            if ($guardName -eq 'sed') { Test-SedGuard -Segments $commandSegments }
+            if ($guardName -eq 'attr') { Test-AttributionGuard -Segments $commandSegments }
+        } catch {
+            Write-GuardLog 'ERROR' "$($_.Exception.GetType().FullName) at line $($_.InvocationInfo.ScriptLineNumber)"
+        }
+    }
 } catch {
     Write-GuardLog 'ERROR' "$($_.Exception.GetType().FullName) at line $($_.InvocationInfo.ScriptLineNumber)"
     exit 0
