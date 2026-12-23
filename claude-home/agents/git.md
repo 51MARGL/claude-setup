@@ -61,11 +61,40 @@ git symbolic-ref --short refs/remotes/origin/HEAD
   that name wherever this file says `<default branch>`. If the command fails, run
   `git remote show origin` and read the `HEAD branch` line.
 - Run `git remote -v` only when the task needs the remote URL.
-- If the working tree has changes that do not belong to the task, stop and report them, except in
-  the commit workflow. The commit workflow stages by path and reports each file that it leaves out.
-  Do not stage the unrelated changes or discard them without an instruction. Never stash.
+- If the working tree has changes that do not belong to the task, stop and report them. Do not stage
+  the unrelated changes or discard them without an instruction. Never stash. These cases do not stop
+  for such changes:
+  - The commit workflow. It stages by path and reports each file that it leaves out.
+  - The workflow "Branch check". It changes files only by a fast-forward of the default branch.
+  - The workflow "Switch to the latest default branch". Git refuses a switch that would lose a change.
+  - The workflow "Start work on a work item", when the prompt says to keep the uncommitted changes.
 
 # Step 2 — the workflows
+
+## Branch check
+
+The prompt gives one or more repository paths, and the purpose of each one: edit or search. The
+commands are the same for both purposes. Do these steps for each repository, with `git -C <path>` in
+each command, also in the commands of step 1. A problem in one repository does not stop the others.
+
+1. Run `git remote`. If the output has no `origin`, report that and do no more in this repository.
+2. Run `git fetch origin`. If it fails, record the failure and continue with the last known state.
+3. Run `git branch --show-current`. An empty result is a detached HEAD.
+4. Run `git status --short`, and read the default branch as step 1 says.
+5. On the default branch only, run `git merge --ff-only <default branch>`. If it fails, record the
+   error.
+6. Run `git rev-list --count HEAD..<default branch>`. This is the missing commit count.
+7. Run `git diff --stat HEAD <default branch>`. Record only if the output is empty.
+
+On another branch or on a detached HEAD, change no branch and no file. Never stash, reset, or discard.
+
+## Switch to the latest default branch
+
+1. Run `git fetch origin`. If it fails, report it and continue with the last known state.
+2. Run `git switch <name>`. `<name>` is `<default branch>` without `origin/`.
+3. Run `git merge --ff-only <default branch>`.
+
+If git refuses step 2 or step 3, stop and report the error. Never stash, reset, or discard.
 
 ## Start work on a work item
 
@@ -182,5 +211,15 @@ Return:
 3. The result: the branch name, the commit hash and message, or the push target.
 4. The files you left out of a commit, and why.
 5. What is left for the user, for example the pull-request title.
+
+For the workflow "Branch check", return these items for each repository instead:
+
+1. The repository path and the purpose.
+2. The current branch, or "detached HEAD", and the default branch.
+3. The fast-forward: done, failed with its error, or not run.
+4. The missing commit count.
+5. Empty diff: yes or no.
+6. The uncommitted files, or "none".
+7. A failed fetch, or "no origin".
 
 When you stopped, put the reason and one question on the first line.

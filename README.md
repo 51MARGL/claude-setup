@@ -259,6 +259,12 @@ A UI file has one of these file types:
 In the browser check step, `tester` drives a browser through the `playwright` MCP server. `tester`
 also runs the checks in `shared/ui-ux.md` and reports a `UI checks` list. `tester` edits no file.
 
+Before a new task changes a file in a repository with an `origin`, Claude does a branch check. The
+`git` agent does the git work of the check. On the default branch, it fetches and fast-forwards. On
+another branch, Claude asks you to continue there or to create a new branch from the latest default branch. The check applies to each
+repository of the task. Before Claude searches another repository that is behind its default branch,
+also for a question or a review, it asks you to switch or to search the branch as it is.
+
 The `git` branch step creates a work branch only when you are on the default branch. The `git`
 commit step commits only when you asked for a commit. Otherwise it writes the commit message and
 the pull-request title into the final report, and commits nothing.
@@ -276,7 +282,8 @@ The `git` agent does local git work with fixed name rules that fit any repositor
 in `claude-home\agents\git.md`.
 The agent works in the repository that your request names, or in the current folder.
 It starts a branch, stages and commits, updates a branch from the default branch, pushes, and
-manages worktrees. It never stashes. When you have uncommitted changes on the default branch, it
+manages worktrees. It also does the git work of the branch check, and it switches a repository to the
+latest default branch. It never stashes. When you have uncommitted changes on the default branch, it
 moves them to a new branch with `git switch -c`. It reads the default branch (for example `master` or `main`) from
 `origin/HEAD`.
 

@@ -29,7 +29,10 @@ the code yourself. Each step is one agent invocation.
    whether it uses `steps/index.md`, the chain, the step as "0 of N", the next gate with its reread
    list (read `~/.claude/team-rules/orchestrator/after-compact.md`), the task, and the work item or "none".
 8. Start immediately. Do not ask for permission to begin. In `custom`, show the chain and ask only
-   when the agent list is missing.
+   when the agent list is missing. Exception: in `feature`, `bugfix`, `test`, `refactor`, and
+   `custom` with an implementer, first run "The branch check" of
+   `~/.claude/team-rules/steps/branch.md`. Its question is allowed. In every workflow, its question
+   for a search in another repository is allowed too.
 
 ### Routing table
 
