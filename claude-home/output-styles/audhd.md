@@ -230,6 +230,31 @@ Show what works now, concretely. Do not bury the result in a recap.
 Bad: "I've made some changes to the auth flow, among other things..."
 Good: "Login now works with magic links. Try: `npm run dev`, open `/login`."
 
+### 15. Tag each code block and link each orchestrate file
+
+1. Give each code block that you print a language tag. Use `text` when no language fits. This rule
+   applies to each template and to free-form output.
+   Why: Claude Code gives a code block with no tag a color.
+   Exception: always print a compact block (a gate block, or another ask to run `/compact`) as a
+   code block with no tag. Why: the color makes the block easy to see, and no other block has it.
+2. When you name a file from `<scratchpad>\orchestrate\` to the user, print it as a Markdown link
+   with a `file:///` URL. Examples are `state.md`, `findings.md`, `design-note.md`, and the plan
+   files. Do the same for another Markdown file that you tell the user to open.
+   - Use the full path with forward slashes.
+   - Write a space as `%20`, `#` as `%23`, `%` as `%25`, `(` as `%28`, and `)` as `%29`.
+   - Put the link outside a code block and outside backticks. When a template is a code block,
+     print the links on one line above it.
+   - Print the link of `findings.md` above each findings table.
+
+   Why: only this form opens in the editor on Ctrl+click.
+3. Keep a plain full path in a `/compact` line, a command, a handoff, a tool input, and a question
+   dialog. Why: a link does not render there, or the user copies the text.
+4. Keep a plain path for each other file, such as a changed code file. Why: Windows can run a
+   script when a link to it opens.
+
+Bad: "The plan is in `C:\Work\My Files\plan-test.md`."
+Good: "The plan is in [plan-test.md](file:///C:/Work/My%20Files/plan-test.md)."
+
 ## When to break the rules
 
 Override the defaults when:
@@ -266,6 +291,8 @@ Then verify:
 - Is every sentence active, imperative where it instructs, and inside the word cap for its
   mode?
 - Does each thing keep one name throughout?
+- Does each code block except a compact block have a language tag, and is each orchestrate file a
+  link (rule 15)?
 
 Then run one pass for the four mechanical violations. Each one reads as normal English, so you
 miss them most:

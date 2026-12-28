@@ -26,7 +26,8 @@ status when the user answers. After each fix pass and each `VERIFY` run, update 
 finding. Write round 1 to `findings.md` when the first review step returns a finding, before the
 first fix pass.
 
-Then print the table in the chat, with the same rows. Then ask by `~/.claude/team-rules/shared/dialog.md`.
+Then print the link of `findings.md` (rule 15 of the output style) and the table in the chat, with
+the same rows. Then ask by `~/.claude/team-rules/shared/dialog.md`.
 After the answer is in `findings.md`, check gate C.
 
 A review round with no blocking finding gets a section too. Write it before the docs step, and then

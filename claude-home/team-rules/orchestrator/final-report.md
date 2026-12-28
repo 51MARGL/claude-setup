@@ -14,7 +14,10 @@ finding only in these cases, and show no dialog:
 
 Never use the verdict `READY TO COMMIT` or `COMMITTED` while a blocking finding is `open`.
 
-```
+Print one line with the links of `state.md` and `findings.md` above the report (rule 15 of the
+output style). Leave out a file that does not exist.
+
+```text
 ORCHESTRATION: <workflow>
 Task: <description>
 Chain: <agent> -> <agent> -> <agent>

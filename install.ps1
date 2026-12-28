@@ -27,6 +27,15 @@ $retiredTeamHooks = @(
     [ordered]@{ EventName = 'PreToolUse'; Matcher = 'Bash'; ScriptPath = '/hooks/tool-guard.ps1' }
     [ordered]@{ EventName = 'PreToolUse'; Matcher = 'PowerShell'; ScriptPath = '/hooks/codegraph-search-guard.ps1' }
     [ordered]@{ EventName = 'PreToolUse'; Matcher = 'PowerShell'; ScriptPath = '/hooks/tool-guard.ps1' }
+    [ordered]@{ EventName = 'PreToolUse'; Matcher = 'Grep|Glob'; ScriptPath = '/hooks/codegraph-search-guard.ps1' }
+    [ordered]@{ EventName = 'PreToolUse'; Matcher = 'Bash|PowerShell'; ScriptPath = '/hooks/codegraph-search-guard.ps1' }
+    [ordered]@{ EventName = 'PostToolUse'; Matcher = 'mcp__codegraph__codegraph_explore'; ScriptPath = '/hooks/codegraph-search-guard.ps1' }
+    [ordered]@{ EventName = 'SubagentStart'; Matcher = '^(?!(Explore|explore-web|git|devops|pr-reviewer|claude-code-guide|statusline-setup)$)'; ScriptPath = '/hooks/subagent-rules.ps1' }
+)
+$retiredTeamStatePaths = @(
+    'codegraph-search-guard'
+    'codegraph-search-guard.log'
+    'codegraph-search-guard.log.1'
 )
 $codeGraphPackage = '@colbymchenry/codegraph'
 $stateRoot = Join-Path $targetRoot 'team-setup'
@@ -713,6 +722,18 @@ try {
         }
         if ($previouslyShippedPath -notin $sourceRelativePaths) {
             Remove-TargetFile -RelativePath $previouslyShippedPath
+        }
+    }
+
+    foreach ($retiredStatePath in $retiredTeamStatePaths) {
+        $retiredStateTarget = Join-Path $stateRoot $retiredStatePath
+        try {
+            if ((Test-Path -LiteralPath $retiredStateTarget) -and $PSCmdlet.ShouldProcess($retiredStateTarget, 'Delete retired state')) {
+                Remove-Item -LiteralPath $retiredStateTarget -Recurse -Force
+                Write-Host "Removed retired state $retiredStatePath"
+            }
+        } catch {
+            Write-Warning "Could not delete the retired state '$retiredStateTarget'. $($_.Exception.Message)"
         }
     }
 

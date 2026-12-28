@@ -40,8 +40,12 @@ agent and no plan print comes next, there is no gate.
 
 ## How to ask
 
-Print these three lines, then stop and wait for the user. The third line is the end line. At gates A
-to C, use this block:
+First print one line with the links of `state.md` and `findings.md` (rule 15 of the output style).
+Leave out a file that does not exist, and a link that this message already has.
+
+Then print these three lines, stop, and wait for the user. The third line is the end line. Print the
+block as a code block with no language tag. Why: Claude Code gives it a color, so the user does not
+miss it (rule 15 of the output style). At gates A to C, use this block:
 
 ```
 Compact gate <A|B|C>: <gate name> — <the reason in one clause>
@@ -62,7 +66,8 @@ Print no gate line when you do not ask.
 The `Keep:` line is the focus text for `/compact`. Put the full path of `state.md` first, then the
 full path of `findings.md` when it exists. Then put the workflow name, the next gate, the step,
 whether the workflow uses `steps/index.md`, the plan decisions, the file paths, the acceptance
-criteria, and the open findings in it. Leave out search results and file contents.
+criteria, and the open findings in it. Leave out search results and file contents. Write each path
+there as plain text, not as a link. Why: the user copies the line.
 
 ## After a compact
 

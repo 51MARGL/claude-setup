@@ -11,28 +11,24 @@ $settingsPath = Join-Path $PSScriptRoot '..\claude-home\settings.json'
 $throttleLimit = 4
 $processTimeoutMilliseconds = 30000
 $contextLine = 'This repo has a CodeGraph index'
-$exploreDenyText = 'Send this search to the `Explore` agent'
-$codeGraphDenyText = 'Call the `codegraph_explore` tool first'
+$maximumHookContextLength = 9500
 $attributionLine = 'Co-Authored-By: Someone <someone@example.com>'
 $loopCommand = 'for i in 1; do x=$(echo loop); echo "$x"; done'
 
 $stopwatch = [System.Diagnostics.Stopwatch]::StartNew()
 $root = Join-Path ([System.IO.Path]::GetTempPath()) ('guards-' + [guid]::NewGuid().ToString('N'))
 if ($root -match '[&|<>^%!(),;=\s"]') {
-    throw "The temporary root '$root' has whitespace or a cmd.exe character. The search guard skips such a root. Set TEMP to another folder."
+    throw "The temporary root '$root' has whitespace or a cmd.exe character. codegraph-init.ps1 skips such a root. Set TEMP to another folder."
 }
 
-$indexed = Join-Path $root 'indexed'
-$plain = Join-Path $root 'plain'
+$project = Join-Path $root 'project'
 $initRepository = Join-Path $root 'initrepo'
 $pwshPath = (Get-Process -Id $PID).Path
 $gitPath = (Get-Command git -CommandType Application | Select-Object -First 1).Source
 $basePath = @((Split-Path -Parent $pwshPath), (Join-Path $env:SystemRoot 'System32')) -join ';'
 $paths = @{
-    stub    = "$(Join-Path $root 'bin');$basePath"
-    empty   = "$(Join-Path $root 'bin-empty');$basePath"
-    nostub  = $basePath
-    init    = "$(Join-Path $root 'bin-init');$(Split-Path -Parent $gitPath);$basePath"
+    base    = $basePath
+    init    ="$(Join-Path $root 'bin-init');$(Split-Path -Parent $gitPath);$basePath"
 }
 
 function New-TestFile {
@@ -51,7 +47,7 @@ function New-Step {
         [string[]]$Contains = @(),
         [string[]]$Excludes = @(),
         [string[]]$LogContains = @(),
-        [string]$PathName = 'stub',
+        [string]$PathName = 'base',
         [string]$ExpectedText,
         [switch]$ErrorLogExpected
     )
@@ -71,11 +67,11 @@ function New-Step {
 }
 
 function New-Payload {
-    param([string]$ToolName, [hashtable]$ToolInput, [string]$AgentType, [string]$WorkingDirectory = $indexed, [string]$SessionId = [guid]::NewGuid().ToString('N'))
+    param([string]$ToolName, [hashtable]$ToolInput, [string]$AgentType)
 
     $payload = [ordered]@{
-        session_id = $SessionId
-        cwd        = $WorkingDirectory
+        session_id = [guid]::NewGuid().ToString('N')
+        cwd        = $project
         tool_name  = $ToolName
         tool_input = $ToolInput
     }
@@ -86,7 +82,6 @@ function New-Payload {
     return $payload | ConvertTo-Json -Depth 6 -Compress
 }
 
-$searchScript = Join-Path $HooksRoot 'codegraph-search-guard.ps1'
 $toolScript = Join-Path $HooksRoot 'tool-guard.ps1'
 $cases = [System.Collections.Generic.List[hashtable]]::new()
 
@@ -94,24 +89,6 @@ function Add-Case {
     param([string]$Name, [hashtable[]]$Steps)
 
     $cases.Add(@{ Name = $Name; Steps = $Steps })
-}
-
-function Add-SearchCase {
-    param(
-        [string]$Name,
-        [string]$Expect,
-        [hashtable]$ToolInput,
-        [string]$ToolName = 'Bash',
-        [string]$AgentType,
-        [string]$WorkingDirectory = $indexed,
-        [string]$PathName = 'stub',
-        [string[]]$Contains = @(),
-        [string[]]$Excludes = @(),
-        [string[]]$LogContains = @()
-    )
-
-    $payload = New-Payload -ToolName $ToolName -ToolInput $ToolInput -AgentType $AgentType -WorkingDirectory $WorkingDirectory
-    Add-Case "search: $Name" (New-Step -Script $searchScript -Arguments 'pre' -InputText $payload -Expect $Expect -PathName $PathName -Contains $Contains -Excludes $Excludes -LogContains $LogContains)
 }
 
 function Add-ToolCase {
@@ -132,73 +109,114 @@ function Add-ToolCase {
     Add-Case "tool: $Name" (New-Step -Script $Script -Arguments $arguments -InputText $payload -Expect $Expect -Contains $Contains -LogContains $LogContains)
 }
 
+function Invoke-TestInstaller {
+    param([string]$ProfileRoot)
+
+    $isInsideTestRoot = $ProfileRoot.StartsWith($root + [System.IO.Path]::DirectorySeparatorChar, [System.StringComparison]::OrdinalIgnoreCase)
+    if (-not $isInsideTestRoot -or $ProfileRoot -eq $env:USERPROFILE) { throw "'$ProfileRoot' is not a test profile. The installer does not start." }
+
+    $childCommand = 'if ($env:USERPROFILE -cne $env:GUARDS_TEST_PROFILE) { [Console]::Error.WriteLine("USERPROFILE is not the test profile"); exit 97 }; & $env:GUARDS_TEST_INSTALLER -UseSavedSwitches'
+    $startInfo = [System.Diagnostics.ProcessStartInfo]::new($pwshPath)
+    foreach ($argument in '-NoProfile', '-NonInteractive', '-Command', $childCommand) { $startInfo.ArgumentList.Add($argument) }
+    $startInfo.Environment['USERPROFILE'] = $ProfileRoot
+    $startInfo.Environment['GUARDS_TEST_PROFILE'] = $ProfileRoot
+    $startInfo.Environment['GUARDS_TEST_INSTALLER'] = Join-Path $PSScriptRoot '..\install.ps1'
+    $startInfo.Environment['PATH'] = "$(Split-Path -Parent $gitPath);$basePath"
+    $startInfo.UseShellExecute = $false
+    $startInfo.RedirectStandardOutput = $true
+    $startInfo.RedirectStandardError = $true
+
+    $process = [System.Diagnostics.Process]::Start($startInfo)
+    $outputTask = $process.StandardOutput.ReadToEndAsync()
+    $errorTask = $process.StandardError.ReadToEndAsync()
+    if (-not $process.WaitForExit($processTimeoutMilliseconds)) {
+        $process.Kill($true)
+        return @{ ExitCode = 'timeout'; ErrorText = '' }
+    }
+    $null = $outputTask.Result
+    return @{ ExitCode = $process.ExitCode; ErrorText = $errorTask.Result.Trim() }
+}
+
+function Test-Upgrade {
+    $profileRoot = Join-Path $root 'upgrade'
+    $claudeHome = Join-Path $profileRoot '.claude'
+    $claudeHomeSlashes = $claudeHome -replace '\\', '/'
+    $settingsFile = Join-Path $claudeHome 'settings.json'
+
+    $newHandler = {
+        param([string]$ScriptName, [string[]]$ScriptArguments = @())
+        [ordered]@{
+            type    = 'command'
+            command = 'pwsh'
+            args    = @('-NoProfile', '-NonInteractive', '-File', "$claudeHomeSlashes/hooks/$ScriptName") + $ScriptArguments
+            timeout = 30
+        }
+    }
+    $guardPre = & $newHandler 'codegraph-search-guard.ps1' 'pre'
+    $userHookPath = 'C:/user-hooks/my-hook.ps1'
+    $userHook = [ordered]@{ type = 'command'; command = 'pwsh'; args = @('-NoProfile', '-File', $userHookPath) }
+    $oldSettings = [ordered]@{
+        hooks = [ordered]@{
+            PreToolUse    = @(
+                [ordered]@{ matcher = 'Grep|Glob|Bash|PowerShell'; hooks = @($guardPre) }
+                [ordered]@{ matcher = 'Bash'; hooks = @($guardPre) }
+                [ordered]@{ matcher = 'PowerShell'; hooks = @($guardPre) }
+                [ordered]@{ matcher = 'Grep|Glob'; hooks = @($guardPre, $userHook) }
+                [ordered]@{ matcher = 'Bash|PowerShell'; hooks = @($guardPre, (& $newHandler 'tool-guard.ps1')) }
+            )
+            PostToolUse   = @(
+                [ordered]@{ matcher = 'mcp__codegraph__codegraph_explore'; hooks = @(& $newHandler 'codegraph-search-guard.ps1' 'post') }
+            )
+            SubagentStart = @(
+                [ordered]@{ matcher = '^(?!(Explore|explore-web|git|devops|pr-reviewer|claude-code-guide|statusline-setup)$)'; hooks = @(& $newHandler 'subagent-rules.ps1') }
+            )
+        }
+    }
+    New-TestFile $settingsFile ($oldSettings | ConvertTo-Json -Depth 10)
+
+    $retiredFiles = 'hooks\codegraph-search-guard.ps1', 'CLAUDE-SUBAGENT.md'
+    foreach ($relativePath in $retiredFiles) {
+        New-TestFile (Join-Path $claudeHome $relativePath) 'retired file'
+    }
+    $installState = [ordered]@{
+        switches       = [ordered]@{ SkipStatusLine = $false; SkipMcp = $true; SkipOutputStyle = $false; SkipAutoUpdate = $false }
+        installedFiles = $retiredFiles
+    }
+    New-TestFile (Join-Path $claudeHome 'team-setup\install-state.json') ($installState | ConvertTo-Json -Depth 5)
+    foreach ($statePath in 'codegraph-search-guard\x.open', 'codegraph-search-guard.log', 'codegraph-search-guard.log.1') {
+        New-TestFile (Join-Path $claudeHome "team-setup\$statePath") 'old state'
+    }
+
+    $firstRun = Invoke-TestInstaller $profileRoot
+    if ($firstRun.ExitCode -ne 0) { return "first run exit code $($firstRun.ExitCode): $($firstRun.ErrorText)" }
+
+    $settingsText = Get-Content -Raw -LiteralPath $settingsFile
+    if ($settingsText.Contains('codegraph-search-guard')) { 'settings.json still names codegraph-search-guard' }
+    $newSettings = $settingsText | ConvertFrom-Json -AsHashtable
+    $handlers = @($newSettings['hooks'].Values | ForEach-Object { $_ } | ForEach-Object { $_['hooks'] })
+    $subagentCount = @($handlers | Where-Object { "$claudeHomeSlashes/hooks/subagent-rules.ps1" -in @($_['args']) }).Count
+    if ($subagentCount -ne 1) { "subagent-rules.ps1 handlers: $subagentCount, expected 1" }
+    $toolGuardCount = @($handlers | Where-Object { @($_['args'])[-1] -ceq "$claudeHomeSlashes/hooks/tool-guard.ps1" }).Count
+    if ($toolGuardCount -ne 1) { "tool-guard.ps1 handlers with no tag: $toolGuardCount, expected 1" }
+    $userGroups = @($newSettings['hooks']['PreToolUse'] | Where-Object { $_['matcher'] -ceq 'Grep|Glob' })
+    if (@($userGroups | ForEach-Object { $_['hooks'] } | Where-Object { $userHookPath -in @($_['args']) }).Count -ne 1) { 'the hook of the user is gone' }
+    foreach ($retiredPath in 'hooks\codegraph-search-guard.ps1', 'CLAUDE-SUBAGENT.md', 'team-setup\codegraph-search-guard', 'team-setup\codegraph-search-guard.log', 'team-setup\codegraph-search-guard.log.1') {
+        if (Test-Path -LiteralPath (Join-Path $claudeHome $retiredPath)) { "$retiredPath still exists" }
+    }
+
+    $hashBefore = (Get-FileHash -LiteralPath $settingsFile).Hash
+    $secondRun = Invoke-TestInstaller $profileRoot
+    if ($secondRun.ExitCode -ne 0) { "second run exit code $($secondRun.ExitCode): $($secondRun.ErrorText)" }
+    if ((Get-FileHash -LiteralPath $settingsFile).Hash -ne $hashBefore) { 'the second run changed settings.json' }
+}
+
 $failures = [System.Collections.Generic.List[string]]::new()
 $passedCount = 0
 try {
-    New-TestFile (Join-Path $indexed '.codegraph\codegraph.db')
-    New-TestFile (Join-Path $indexed 'src\OrderService.cs') 'class OrderService { int total; }'
-    New-TestFile (Join-Path $indexed 'docs\notes.md') 'total'
-    New-TestFile (Join-Path $indexed 'msg.txt') "Subject`n`n$attributionLine"
-    New-Item -ItemType Directory -Path (Join-Path $indexed '.git'), (Join-Path $plain '.git') -Force | Out-Null
-    New-TestFile (Join-Path $plain 'src\OrderService.cs') 'class OrderService { }'
-    New-TestFile (Join-Path $root 'bin\codegraph.cmd') "@echo off`r`necho {`"fileCount`":3}"
-    New-TestFile (Join-Path $root 'bin-empty\codegraph.cmd') "@echo off`r`necho {`"fileCount`":0}"
+    New-TestFile (Join-Path $project 'msg.txt') "Subject`n`n$attributionLine"
     New-TestFile (Join-Path $root 'bin-init\codegraph.cmd') "@echo off`r`nmkdir `"%~3\.codegraph`"`r`ntype nul > `"%~3\.codegraph\codegraph.db`""
     & $gitPath init --quiet $initRepository
     if ($LASTEXITCODE -ne 0) { throw "git init failed with exit code $LASTEXITCODE." }
-
-    $symbolSearch = @{ command = 'grep -rn OrderService .' }
-
-    Add-SearchCase 'main session is sent to Explore' deny $symbolSearch -Contains $exploreDenyText -LogContains 'Denied Bash'
-    foreach ($agentType in 'Explore', 'reviewer', 'markdown-developer') {
-        Add-SearchCase "subagent $agentType is sent to codegraph_explore" deny $symbolSearch -AgentType $agentType -Contains $codeGraphDenyText, 'OrderService' -Excludes 'Send this search'
-    }
-    Add-SearchCase 'git agent is exempt' allow $symbolSearch -AgentType 'git'
-    Add-SearchCase 'devops agent is exempt' allow $symbolSearch -AgentType 'devops'
-    Add-SearchCase 'repo with no index' allow $symbolSearch -WorkingDirectory $plain
-    Add-SearchCase 'codegraph is not on PATH' allow $symbolSearch -PathName 'nostub'
-    Add-SearchCase 'index with 0 files' allow $symbolSearch -PathName 'empty'
-    Add-SearchCase 'grep inside a loop' deny @{ command = 'for f in src; do grep -rn orderTotal $f; done' }
-    Add-SearchCase 'loop with no search' allow @{ command = $loopCommand }
-    Add-SearchCase 'grep of an existing file' allow @{ command = 'grep -n total src/OrderService.cs' }
-    Add-SearchCase 'grep of a folder with no code file' allow @{ command = 'grep -rn total docs' }
-    Add-SearchCase 'grep of a config key' allow @{ command = 'grep -rn CHECK_CLIENT_CERTIFICATE .' }
-    Add-SearchCase 'grep limited to Markdown' allow @{ command = 'grep -rn total --include=*.md .' }
-    Add-SearchCase 'sed line range' allow @{ command = "sed -n '10,40p' src/OrderService.cs" }
-    Add-SearchCase 'grep text in a heredoc body' allow @{ command = "cat <<EOF`ngrep -rn total .`nEOF" }
-    Add-SearchCase 'Grep tool with no glob' deny @{ pattern = 'OrderService' } -ToolName 'Grep'
-    Add-SearchCase 'Grep tool limited to Markdown' allow @{ pattern = 'OrderService'; glob = '*.md' } -ToolName 'Grep'
-    Add-SearchCase 'Glob of all code files' deny @{ pattern = '**/*.cs' } -ToolName 'Glob'
-    Add-SearchCase 'Glob of one class name' allow @{ pattern = '**/OrderService*.cs' } -ToolName 'Glob'
-    Add-SearchCase 'recursive Get-ChildItem' deny @{ command = 'Get-ChildItem -Recurse -Filter *.cs' } -ToolName 'PowerShell'
-    Add-SearchCase 'Get-ChildItem piped to Select-String' deny @{ command = 'Get-ChildItem -Path src -Recurse -Filter *.cs | Select-String OrderService' } -ToolName 'PowerShell'
-    Add-SearchCase 'git grep in PowerShell' deny @{ command = 'git grep -n OrderService' } -ToolName 'PowerShell'
-    Add-SearchCase 'PowerShell command with no search' allow @{ command = 'Get-Date' } -ToolName 'PowerShell'
-
-    $session = [guid]::NewGuid().ToString('N')
-    $searchPayload = New-Payload -ToolName 'Bash' -ToolInput $symbolSearch -SessionId $session
-    Add-Case 'search: the second identical search runs' @(
-        New-Step -Script $searchScript -Arguments 'pre' -InputText $searchPayload -Expect deny
-        New-Step -Script $searchScript -Arguments 'pre' -InputText $searchPayload -Expect allow
-    )
-    foreach ($queriedName in 'Invoice', 'OrderService') {
-        $session = [guid]::NewGuid().ToString('N')
-        $searchPayload = New-Payload -ToolName 'Bash' -ToolInput $symbolSearch -SessionId $session
-        $postPayload = New-Payload -ToolName 'mcp__codegraph__codegraph_explore' -ToolInput @{ query = $queriedName } -SessionId $session
-        $steps = @(New-Step -Script $searchScript -Arguments 'post' -InputText $postPayload -Expect allow)
-        if ($queriedName -eq 'OrderService') {
-            $steps += New-Step -Script $searchScript -Arguments 'pre' -InputText $searchPayload -Expect allow
-        } else {
-            $steps += New-Step -Script $searchScript -Arguments 'pre' -InputText $searchPayload -Expect deny -Contains 'OrderService'
-            $steps += New-Step -Script $searchScript -Arguments 'pre' -InputText $searchPayload -Expect allow
-        }
-        Add-Case "search: after codegraph_explore of $queriedName" $steps
-    }
-
-    Add-Case 'search: empty input' (New-Step -Script $searchScript -Arguments 'pre' -InputText '' -Expect allow)
-    Add-Case 'search: invalid JSON' (New-Step -Script $searchScript -Arguments 'pre' -InputText '{"command": "grep' -Expect allow -ErrorLogExpected)
-    $noSessionPayload = New-Payload -ToolName 'Bash' -ToolInput $symbolSearch -SessionId ''
-    Add-Case 'search: no session_id' (New-Step -Script $searchScript -Arguments 'pre' -InputText $noSessionPayload -Expect allow)
 
     foreach ($shell in 'Bash', 'PowerShell') {
         Add-ToolCase "$shell git commit" deny @{ command = 'git commit -m x' } -ToolName $shell -LogContains '(rule git)'
@@ -229,9 +247,9 @@ try {
     Add-ToolCase 'PowerShell parameter case' deny @{ command = 'function Get-Thing { param([string]$Service) $service = 1 }' } -ToolName 'PowerShell' -LogContains 'param-case'
 
     $aliasContent = 'function ls { 1 }'
-    Add-ToolCase 'Write of a .ps1 with an alias function' deny @{ file_path = (Join-Path $indexed 'a.ps1'); content = $aliasContent } -ToolName 'Write' -Tag 'alias-file-ps1' -LogContains '(rule alias-file-ps1)'
-    Add-ToolCase 'Write of the same text to a .txt' allow @{ file_path = (Join-Path $indexed 'a.txt'); content = $aliasContent } -ToolName 'Write' -Tag 'alias-file-ps1'
-    $definesAliasPath = Join-Path $indexed 'defines-alias.ps1'
+    Add-ToolCase 'Write of a .ps1 with an alias function' deny @{ file_path = (Join-Path $project 'a.ps1'); content = $aliasContent } -ToolName 'Write' -Tag 'alias-file-ps1' -LogContains '(rule alias-file-ps1)'
+    Add-ToolCase 'Write of the same text to a .txt' allow @{ file_path = (Join-Path $project 'a.txt'); content = $aliasContent } -ToolName 'Write' -Tag 'alias-file-ps1'
+    $definesAliasPath = Join-Path $project 'defines-alias.ps1'
     New-TestFile $definesAliasPath "function ls { 1 }`n`$count = 1"
     Add-ToolCase 'Edit of a .ps1 that already defines the alias' allow @{ file_path = $definesAliasPath; old_string = '$count = 1'; new_string = '$count = 2' } -ToolName 'Edit' -Tag 'alias-edit-ps1'
 
@@ -248,10 +266,19 @@ try {
     Add-ToolCase 'an error in one guard does not stop the next guard' deny @{ command = 'function Get-Thing { 1 }; git commit -m x' } -ToolName 'PowerShell' -Script $brokenScript -LogContains '[ERROR]', '(rule git)'
 
     $rulesText = Get-Content -Raw -LiteralPath (Join-Path $HooksRoot '..\CLAUDE-MAIN.md')
-    $startPayload = @{ session_id = 'start'; cwd = $indexed; hook_event_name = 'SessionStart' } | ConvertTo-Json -Compress
+    $startPayload = @{ session_id = 'start'; cwd = $project; hook_event_name = 'SessionStart' } | ConvertTo-Json -Compress
     Add-Case 'session: main-session-rules prints only CLAUDE-MAIN.md' (New-Step -Script (Join-Path $HooksRoot 'main-session-rules.ps1') -InputText $startPayload -Expect context -ExpectedText $rulesText)
     $initPayload = @{ session_id = 'start'; cwd = $initRepository; hook_event_name = 'SessionStart' } | ConvertTo-Json -Compress
     Add-Case 'session: codegraph-init reports a new index with no context line' (New-Step -Script (Join-Path $HooksRoot 'codegraph-init.ps1') -InputText $initPayload -Expect message -PathName 'init' -Contains 'CodeGraph indexed' -Excludes $contextLine, 'additionalContext')
+
+    $codeSearchText = Get-Content -Raw -LiteralPath (Join-Path $HooksRoot '..\team-rules\shared\code-search.md')
+    $subagentScript = Join-Path $HooksRoot 'subagent-rules.ps1'
+    foreach ($agentType in 'Explore', 'dotnet-developer') {
+        $subagentPayload = @{ session_id = 'start'; cwd = $project; hook_event_name = 'SubagentStart'; agent_type = $agentType } | ConvertTo-Json -Compress
+        Add-Case "session: subagent-rules gives code-search.md to $agentType" (New-Step -Script $subagentScript -InputText $subagentPayload -Expect context -ExpectedText $codeSearchText)
+    }
+    $exemptPayload = @{ session_id = 'start'; cwd = $project; hook_event_name = 'SubagentStart'; agent_type = 'git' } | ConvertTo-Json -Compress
+    Add-Case 'session: subagent-rules prints nothing for git' (New-Step -Script $subagentScript -InputText $exemptPayload -Expect allow)
 
     $indexedCases = for ($caseIndex = 0; $caseIndex -lt $cases.Count; $caseIndex++) {
         @{ Case = $cases[$caseIndex]; Profile = Join-Path $root "profiles\$caseIndex" }
@@ -312,7 +339,7 @@ try {
                     if ($json.hookSpecificOutput.permissionDecision -cne 'deny') { $problems.Add("step $stepNumber expected deny, got: $output") }
                     $checkedText = [string]$json.hookSpecificOutput.permissionDecisionReason
                 } elseif ($step.Expect -eq 'context' -and [string]$json.hookSpecificOutput.additionalContext -cne $step.ExpectedText) {
-                    $problems.Add("step $stepNumber additionalContext differs from CLAUDE-MAIN.md")
+                    $problems.Add("step $stepNumber additionalContext differs from the expected text")
                 }
             }
             foreach ($text in $step.Contains) {
@@ -337,22 +364,39 @@ try {
     $shellGroups = @($preToolGroups | Where-Object { $_['matcher'] -ceq 'Bash|PowerShell' })
     $shellHooks = @($shellGroups | ForEach-Object { $_['hooks'] })
     $handlerTexts = @($shellHooks | ForEach-Object { (@($_['args']) | Select-Object -Skip 3) -join ' ' } | Sort-Object)
-    $expectedHandlerTexts = '{{CLAUDE_HOME}}/hooks/codegraph-search-guard.ps1 pre', '{{CLAUDE_HOME}}/hooks/tool-guard.ps1'
+    $expectedHandlerTexts = @('{{CLAUDE_HOME}}/hooks/tool-guard.ps1')
+    $subagentGroups = @($settings['hooks']['SubagentStart'])
+    $subagentMatcher = [string]$subagentGroups[0]['matcher']
+    $matchedTypes = 'Explore', 'reviewer', 'general-purpose'
+    $skippedTypes = 'explore-web', 'git', 'devops', 'pr-reviewer', 'claude-code-guide', 'statusline-setup'
+    $claudeHomeSource = Split-Path -Parent $settingsPath
+    $hookScriptPaths = @($settings['hooks'].Values | ForEach-Object { $_ } | ForEach-Object { $_['hooks'] } | ForEach-Object { $_['args'] } |
+        Where-Object { $_ -is [string] -and $_.StartsWith('{{CLAUDE_HOME}}/') } |
+        ForEach-Object { $_.Substring('{{CLAUDE_HOME}}/'.Length) } | Sort-Object -Unique)
+    $missingHookScripts = @($hookScriptPaths | Where-Object { -not (Test-Path -LiteralPath (Join-Path $claudeHomeSource $_) -PathType Leaf) })
     $skillOverrides = $settings['skillOverrides']
     $expectedSkills = 'computer-use', 'deep-research', 'docs', 'google-workspace', 'import-memory', 'morning' | ForEach-Object { "anthropic-skills:$_" }
     $staticChecks = [ordered]@{
         'settings: one Bash|PowerShell group'              = $shellGroups.Count -eq 1
-        'settings: 2 handlers, one for each script'        = ($handlerTexts -join '|') -ceq ($expectedHandlerTexts -join '|')
+        'settings: 1 handler, for tool-guard.ps1'          = ($handlerTexts -join '|') -ceq ($expectedHandlerTexts -join '|')
         'settings: no handler has an if rule'              = @($shellHooks | Where-Object { $_.Contains('if') }).Count -eq 0
         'settings: no Bash or PowerShell group'            = @($preToolGroups | Where-Object { $_['matcher'] -cin 'Bash', 'PowerShell' }).Count -eq 0
         'settings: disableWorkflows is true'               = $settings['disableWorkflows'] -eq $true
         'settings: skillOverrides names the 6 skills'      = (@($skillOverrides.Keys | Sort-Object) -join '|') -ceq ($expectedSkills -join '|')
         'settings: each override is user-invocable-only'   = @($skillOverrides.Values | Where-Object { $_ -cne 'user-invocable-only' }).Count -eq 0
         'settings: syncClaudeAiSkills is not set'          = -not $settings.Contains('syncClaudeAiSkills')
+        'settings: SubagentStart skips only exempt types'  = $subagentGroups.Count -eq 1 -and
+            @($matchedTypes | Where-Object { $_ -cnotmatch $subagentMatcher }).Count -eq 0 -and
+            @($skippedTypes | Where-Object { $_ -cmatch $subagentMatcher }).Count -eq 0
+        "settings: each hook script exists $missingHookScripts" = $hookScriptPaths.Count -gt 0 -and $missingHookScripts.Count -eq 0
+        "code-search.md: $maximumHookContextLength characters or less" = $codeSearchText.Length -le $maximumHookContextLength
     }
     foreach ($check in $staticChecks.GetEnumerator()) {
         if ($check.Value) { $passedCount++ } else { $failures.Add($check.Key) }
     }
+
+    $upgradeProblems = @(Test-Upgrade)
+    if ($upgradeProblems.Count -eq 0) { $passedCount++ } else { $failures.Add("upgrade: an install removes the search guard: $($upgradeProblems -join '; ')") }
 } finally {
     if (Test-Path -LiteralPath $root) { Remove-Item -LiteralPath $root -Recurse -Force }
 }

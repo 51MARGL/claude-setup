@@ -17,7 +17,7 @@ stop, before the plan prints.
 | `feature`, `architect` skipped | none | plan-confirm stop. `planner` is the only source |
 | `bugfix` | none (no `architect`) | plan-confirm stop |
 | `refactor` | after step 0, before step 1 (`Explore`) | plan-confirm stop |
-| `design` | replaces step 2: round, then print the recommendation and stop | none |
+| `design` | step 2 of `design.md`: the round, then the prints and the stop of that step | none |
 | `custom` | after `architect`, when the list names it | at the added plan-confirm stop, when the list names `planner` |
 | `test`, `review` | none | none |
 

@@ -241,23 +241,6 @@
         ]
       },
       {
-        "matcher": "mcp__codegraph__codegraph_explore",
-        "hooks": [
-          {
-            "type": "command",
-            "command": "pwsh",
-            "args": [
-              "-NoProfile",
-              "-NonInteractive",
-              "-File",
-              "{{CLAUDE_HOME}}/hooks/codegraph-search-guard.ps1",
-              "post"
-            ],
-            "timeout": 30
-          }
-        ]
-      },
-      {
         "matcher": "EnterWorktree",
         "hooks": [
           {
@@ -348,31 +331,8 @@
         ]
       },
       {
-        "matcher": "Grep|Glob",
-        "hooks": [
-          {
-            "type": "command",
-            "command": "pwsh",
-            "args": [
-              "-NoProfile",
-              "-NonInteractive",
-              "-File",
-              "{{CLAUDE_HOME}}/hooks/codegraph-search-guard.ps1",
-              "pre"
-            ],
-            "timeout": 30
-          }
-        ]
-      },
-      {
         "matcher": "Bash|PowerShell",
         "hooks": [
-          {
-            "type": "command",
-            "command": "pwsh",
-            "args": ["-NoProfile", "-NonInteractive", "-File", "{{CLAUDE_HOME}}/hooks/codegraph-search-guard.ps1", "pre"],
-            "timeout": 30
-          },
           {
             "type": "command",
             "command": "pwsh",
@@ -499,7 +459,7 @@
     ],
     "SubagentStart": [
       {
-        "matcher": "^(?!(Explore|explore-web|git|devops|pr-reviewer|claude-code-guide|statusline-setup)$)",
+        "matcher": "^(?!(explore-web|git|devops|pr-reviewer|claude-code-guide|statusline-setup)$)",
         "hooks": [
           {
             "type": "command",

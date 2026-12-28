@@ -1,6 +1,6 @@
 $ErrorActionPreference = 'Stop'
 
-$exemptAgentTypes = @('Explore', 'explore-web', 'git', 'devops', 'pr-reviewer', 'claude-code-guide', 'statusline-setup')
+$exemptAgentTypes = @('explore-web', 'git', 'devops', 'pr-reviewer', 'claude-code-guide', 'statusline-setup')
 
 try {
     [Console]::InputEncoding = [System.Text.UTF8Encoding]::new($false)
@@ -9,9 +9,9 @@ try {
     if (-not $payload) { exit 0 }
     if ([string]$payload.agent_type -in $exemptAgentTypes) { exit 0 }
 
-    $rulesPath = Join-Path $PSScriptRoot '..\CLAUDE-SUBAGENT.md'
+    $rulesPath = Join-Path $PSScriptRoot '..\team-rules\shared\code-search.md'
     if (-not (Test-Path -LiteralPath $rulesPath)) {
-        $hookOutput = @{ systemMessage = 'CLAUDE-SUBAGENT.md is missing. The subagent rules did not load.' }
+        $hookOutput = @{ systemMessage = 'code-search.md is missing. The code-search rules did not load.' }
         Write-Output ($hookOutput | ConvertTo-Json -Depth 5 -Compress -EscapeHandling EscapeNonAscii)
         exit 0
     }
@@ -24,7 +24,7 @@ try {
     }
     Write-Output ($hookOutput | ConvertTo-Json -Depth 5 -Compress -EscapeHandling EscapeNonAscii)
 } catch {
-    $hookOutput = @{ systemMessage = "subagent-rules.ps1 failed: $($_.Exception.Message) The subagent rules did not load." }
+    $hookOutput = @{ systemMessage = "subagent-rules.ps1 failed: $($_.Exception.Message) The code-search rules did not load." }
     Write-Output ($hookOutput | ConvertTo-Json -Depth 5 -Compress -EscapeHandling EscapeNonAscii)
     exit 0
 }

@@ -26,8 +26,9 @@ run the steps of that procedure yourself.
    Why an agent: the chain reads many files, and the agent keeps them out of this session.
 2. If the report starts with `STOPPED`, print the reason and the question in it, and stop. When the
    user answers, start `pr-reviewer` again with the answer in the prompt.
-3. Print the agent's report as the final report of this workflow. Do not use the normal final
-   report. Keep every finding, path, and line number from it.
+3. Print the agent's report in a `text` code block as the final report of this workflow. Do not use
+   the normal final report. Keep every finding, path, and line number from it.
+   When the report holds a code fence, open and close the outer block with four backticks.
 
 Never post a comment, never vote, and never change the pull request on the server. The vote is
 the user's to cast.

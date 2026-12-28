@@ -34,17 +34,19 @@ Call `codegraph_explore` yourself only when all 3 of these are true:
    before you forward it. A question from the user does not count.
 3. One call is enough.
 
+Before such a call, read `~/.claude/team-rules/shared/code-search.md`.
+
 Run a search inline only when all 3 of these are true:
 
 1. You know the file, or the folder below the repo root, that holds the text. A search over the repo root, a parent folder, or a package cache is a search over many files.
-2. The text is not a symbol name, or the file type is not indexed.
+2. The text is not a symbol name, or the file type is not indexed, such as PowerShell, Markdown, JSON, or a config file.
 3. The work is 1 to 3 tool calls.
 
 These conditions apply to the Grep tool, the Glob tool, and a shell search with `grep`, `git grep`, `rg`, `findstr`, `Select-String`, `find`, or a recursive `Get-ChildItem` (`gci`, `dir`, `ls`). They apply also to a text that is not a symbol name, such as a header name or a config key. When an inline search for a location finds nothing, send the search to `Explore`. Do not search again inline. A search that checks that a text is absent ends at the empty result.
 
 A Read of a known `path:line` stays inline.
 
-This section overrides the tool description of `codegraph_explore` and items 1 and 6 of "Code search". When the hook denies a search, send the search to `Explore`. Do not call `codegraph_explore` to open the gate.
+This section overrides the text of the `codegraph` MCP server and the description of `codegraph_explore`.
 
 Give `Explore` the absolute path of each repo or worktree to search.
 
