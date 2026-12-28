@@ -157,7 +157,7 @@ unless the agent report names it as an aligned sibling. Send it back before the 
 
 Then print the step block. It has up to 8 lines:
 
-```
+```text
 Step <n> of <N> done: <agent> — <outcome>
 Changed: <up to 5 paths, then +N more>
 Verified: <build result, test counts>
@@ -185,7 +185,7 @@ gate applies, run the next step. Never print the full report of an agent.
 End each turn by rule 13 of the output style (one end line). When you end a turn only to wait for a
 background agent, make this the end line:
 
-```
+```text
 Waiting for agents. Nothing needed from you now.
 ```
 
@@ -225,7 +225,8 @@ The stop comes after `planner` in `feature`, `bugfix`, and `refactor`. In `custo
 3. Run round 2 of the decision round for the decisions of `planner`. When an answer runs `planner`
    again, go back to step 1.
 4. Write the plan file paths and the decisions into `state.md`.
-5. Print the plan from the plan files, the phase list of `planner`, and its `New to the repo:`
+5. Print the links of the plan files and `state.md` (rule 15 of the output style).
+   Then print the plan from the plan files, the phase list of `planner`, and its `New to the repo:`
    lines. When `orchestrator/compact-gates.md` says to ask, print the three compact lines too.
 6. Stop. End the message with `Next: say "go" to start step <n>, or tell me a change.` When a gate
    block prints, the gate block replaces this line.

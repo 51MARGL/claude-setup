@@ -124,10 +124,9 @@ The first deny ends the run, so a call gets one deny.
 
 ## Latency
 
-Each `Bash` and `PowerShell` call starts 2 guard processes: this one and
-`codegraph-search-guard.ps1`. They run in parallel, so the wait is about 1 s in total. A `Write` or
-`Edit` call that matches an `if` rule starts `pwsh` once. One process costs about 0.8 to 1.1 s on a
-light load, and up to 3.5 s on a loaded machine. The `pwsh` start alone takes 0.55 to 1.7 s.
+Each `Bash` and `PowerShell` call starts 1 guard process. A `Write` or `Edit` call that matches an
+`if` rule starts `pwsh` once. One process costs about 0.8 to 1.1 s on a light load, and up to 3.5 s
+on a loaded machine. The `pwsh` start alone takes 0.55 to 1.7 s.
 
 ## Limits
 
@@ -161,8 +160,6 @@ Accepted gaps (the guard allows the call):
 - A commit message from the editor (no `-m`, no `-F`), `git commit -C <commit>` or `-c <commit>` (a
   reused message), and `git commit --amend --no-edit` (the old message is not read).
 - A trailer that a `prepare-commit-msg` hook adds.
-- `ConvertTo-CommandSegments` (the tokenizer) and `Remove-NonCommandText` are copies of the functions
-  in `codegraph-search-guard.ps1`. This is technical debt: a fix in one copy does not reach the other.
 
 ## Open: not tested in a real session
 

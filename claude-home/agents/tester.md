@@ -44,7 +44,7 @@ Check each item of the stack file in the repository. Never assume it.
 # What a good test is here
 
 0. **It is new only when no test covers the behaviour.** Before you write a test, look for an existing
-   test of the behaviour with `codegraph_explore` or with the `Explore` agent. When one exists, extend
+   test of the behaviour with Grep. When one exists, extend
    it and write no new test. Report "covered by `file:line`".
 1. **It fails when the change is reverted.** Before you report a new test, check this. For a bug,
    write the test first, run it, and show that it fails for the reason in the bug report.
@@ -91,7 +91,7 @@ Check each item of the stack file in the repository. Never assume it.
   - A filter that matches zero tests is a failure. Report it.
   - Show only the summary and the failures.
   - Use one command for each test project. Never run a `foreach` loop over projects in one call.
-    Never use one call for each test.
+    The only exception is the parallel run of the stack file. Never use one call for each test.
   - Never run the same passing command twice. This rule does not apply to the flaky-test runs.
 
   Why: each tool call sends the full context again, so the number of calls and the size of the

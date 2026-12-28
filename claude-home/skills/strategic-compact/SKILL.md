@@ -27,6 +27,9 @@ Ask for a compact at the end of the current answer, and only when all 3 of these
 
 When the task is done, condition 3 does not apply.
 
+Print the `/compact Keep:` line in a code block with no language tag (rule 15 of the output style).
+Why: the color makes the line easy to see.
+
 Pick the moment from this list:
 
 1. After the plan is final and before the first edit.

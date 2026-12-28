@@ -41,6 +41,11 @@
     A user's own hook in such a group stays. The removal runs at each install and compares the
     matcher exactly. So a new team handler for one of these scripts needs a matcher text that differs
     from each retired one, or the next install removes it first.
+    The retired hook `codegraph-search-guard.ps1` has 3 more entries: `PreToolUse` with the matcher
+    `Grep|Glob` and `Bash|PowerShell`, and `PostToolUse` with the matcher
+    `mcp__codegraph__codegraph_explore`. `tool-guard.ps1` stays active in `Bash|PowerShell`, so it has
+    no entry there. The `SubagentStart` matcher of `subagent-rules.ps1` that also skips `Explore` is
+    in `$retiredTeamHooks` too. Otherwise both groups stay, and the rules load twice.
     The `Notification` hook of `notify.ps1` has the matcher
     `permission_prompt|elicitation_dialog|elicitation_url_dialog`.
   - `statusLine`: replaced.
@@ -101,6 +106,10 @@
   and get no `ANTHROPIC_*` or `CLAUDE_CODE_*` variable. This is defence in depth only. The install
   scripts run as the user and can read user files, such as `%USERPROFILE%\.claude\.credentials.json`.
 - **Other script facts**:
+  - `$retiredTeamStatePaths` in `install.ps1` names the state files and folders of a retired hook.
+    Each name is relative to `%USERPROFILE%\.claude\team-setup`. The installer deletes them at each
+    install, after the `settings.json` write and the file deletes. It makes no backup. A failed
+    delete gives a warning.
   - `statusline.ps1` writes `%USERPROFILE%\.claude\cache\strategic-compact\<session_id>.context.json`
     at each redraw, with the used tokens, the window size (`totalTokens`), and `used_percentage`. It
     deletes the file when `used_percentage` is null or the used tokens are 0, such as after
