@@ -2,8 +2,9 @@
 
 ## The system-wide impact check
 
-The main session decides this check from the diff, like the guards. Run `git diff --name-only`. Read
-the hunks that you need. Decide before the final suite run.
+The main session decides this check from the diff, like the guards. Run `git diff --name-only`.
+Also run `git status --porcelain -uall`. Read each `??` file of the task in full.
+Read the hunks that you need. Decide before the final suite run.
 
 Before a diff exists, as in `refactor` step 3, the main session decides from the planned change. It
 uses the `architect` and `Explore` output.
@@ -40,8 +41,8 @@ tests in many projects at once, so only (b) gets the full suite here.
 
 ## The final suite run — `tester`
 
-Run it at most once, at the end of the chain. Run it after the review step, the fix pass, and the docs
-step, and before the commit step. It runs also when no fix pass ran. It does not run when the diff
+Run it at most once, at the end of the chain, except after a failure, by item 4. Run it after the
+review step, the fix pass, and the docs step, and before the commit step. It runs also when no fix pass ran. It does not run when the diff
 changes only Markdown files. See `~/.claude/team-rules/steps/index.md`.
 
 1. Decide by "The system-wide impact check" in this file. Use the first case that

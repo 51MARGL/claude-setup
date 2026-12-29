@@ -30,11 +30,11 @@ the fixed code. Tell `tester` to use a test filter and quiet switches. See `test
 small". Never run the full suite in a fix pass. Also run the browser check step again when
 that step ran before.
 
-When the review step returned a blocking finding, run `reviewer` again in `VERIFY` mode on the fix
-diff. Take the model from "Reviewer model" of `~/.claude/team-rules/shared/review-guards.md`.
-Give it the path of `findings.md`, the round, and the rows of the blocking findings. It
-confirms that each one is closed and that the fix opened nothing new. Update the status of each
-finding in `findings.md`.
+When the fix pass fixed a finding of the review step, run `reviewer` again in `VERIFY` mode on the
+fix diff. Take the model from "Reviewer model" of `~/.claude/team-rules/shared/review-guards.md`.
+Give it the path of `findings.md`, the round, and the rows of each finding that the fix pass fixed,
+blocking or non-blocking. It confirms that each one is closed and that the fix opened nothing new.
+Update the status of each finding in `findings.md`.
 
 After each review step and each `VERIFY` run, when a non-blocking finding is `open`, show the
 non-blocking dialog. See "The non-blocking dialog" in `orchestrator/findings.md`. Run a fix pass for the
@@ -56,10 +56,11 @@ After the fix pass, its re-test, and its `VERIFY` run, check these conditions:
 
 - A blocking finding is still open.
 - The `VERIFY` run found a new blocking finding.
-- A test still fails because of production code.
+- A test still fails because of production code. In `refactor`, the baseline rule below applies.
 - The browser check step fails again.
-- In `refactor`, the test counts do not match the baseline. This applies to the covering-test
-  counts of the test step. It applies to the full-suite counts of the final suite run only when the
+- In `refactor`, a baseline test that passed does not pass now. A test that failed at the baseline
+  and still fails is not a failure of the refactor. Count the new tests separately. This applies to the
+  covering tests of the test step. It applies to the full suite of the final suite run only when the
   baseline step of `refactor` recorded a full-suite baseline. Each set has its own baseline from the
   baseline step of `refactor`.
 

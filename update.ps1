@@ -118,7 +118,7 @@ function Write-UpdateLog {
     try {
         New-Item -ItemType Directory -Path $stateRoot -Force | Out-Null
         if ((Test-Path -LiteralPath $logPath) -and (Get-Item -LiteralPath $logPath).Length -gt $logRotationBytes) {
-            Move-Item -LiteralPath $logPath -Destination ($logPath + '.1') -Force
+            [System.IO.File]::Move($logPath, $logPath + '.1', $true)
         }
         $redactedText = $Text -replace '(https?://)[^/@\s]+@', '$1***@'
         $line = '{0} [{1}] {2}' -f [DateTime]::UtcNow.ToString('o'), $Level, $redactedText
@@ -152,6 +152,8 @@ function Invoke-ProcessWithTimeout {
     $startInfo.RedirectStandardInput = $true
     $startInfo.RedirectStandardOutput = $true
     $startInfo.RedirectStandardError = $true
+    $startInfo.StandardOutputEncoding = [System.Text.UTF8Encoding]::new($false)
+    $startInfo.StandardErrorEncoding = [System.Text.UTF8Encoding]::new($false)
 
     $process = [System.Diagnostics.Process]::Start($startInfo)
     try {
@@ -242,7 +244,7 @@ function Set-StopMessage {
         $temporaryPath = $lastStopPath + '.tmp'
         $stopState = [ordered]@{ reason = $Reason; shownUtc = $now.ToString('o') }
         Set-Content -LiteralPath $temporaryPath -Value ($stopState | ConvertTo-Json -Compress) -Encoding utf8NoBOM
-        Move-Item -LiteralPath $temporaryPath -Destination $lastStopPath -Force
+        [System.IO.File]::Move($temporaryPath, $lastStopPath, $true)
     } catch {
         Write-UpdateLog 'WARN' "Cannot write $lastStopPath. $($_.Exception.Message)"
     }
@@ -262,7 +264,7 @@ function Test-CodeGraphTryAllowed {
 function Set-CodeGraphTryRecord {
     $temporaryPath = $codeGraphInstallTryPath + '.tmp'
     Set-Content -LiteralPath $temporaryPath -Value ([DateTimeOffset]::UtcNow.ToString('o')) -Encoding utf8NoBOM
-    Move-Item -LiteralPath $temporaryPath -Destination $codeGraphInstallTryPath -Force
+    [System.IO.File]::Move($temporaryPath, $codeGraphInstallTryPath, $true)
 }
 
 function Get-InstalledCodeGraphVersion {
@@ -417,15 +419,15 @@ function Update-TeamSetup {
         return
     }
 
-    $untrackedShippedFiles = Invoke-Git @('ls-files', '--others', '--exclude-standard', '--', 'claude-home')
+    $untrackedShippedFiles = Invoke-Git @('ls-files', '--others', '--exclude-standard', '--', 'claude-home', 'mcp')
     if ($untrackedShippedFiles.TimedOut -or $untrackedShippedFiles.ExitCode -ne 0) {
         Write-UpdateLog 'WARN' "git ls-files failed: $(Get-FailureText $untrackedShippedFiles)"
         Set-StopMessage -Reason 'git-failed' -Text $gitFailedText
         return
     }
     if ($untrackedShippedFiles.Output.Trim()) {
-        Write-UpdateLog 'INFO' 'The clone has untracked files in claude-home. Update stopped.'
-        Set-StopMessage -Reason 'untracked-files' -Text "Team Claude setup auto-update skipped: the clone at $repoRoot has untracked files in claude-home. Commit or delete them."
+        Write-UpdateLog 'INFO' 'The clone has untracked files in claude-home or mcp. Update stopped.'
+        Set-StopMessage -Reason 'untracked-files' -Text "Team Claude setup auto-update skipped: the clone at $repoRoot has untracked files in claude-home or mcp. Commit or delete them."
         return
     }
 
@@ -446,7 +448,7 @@ function Update-TeamSetup {
         return
     }
     if ([int]$behind.Output.Trim() -gt 0) {
-        $incomingCommits = Invoke-Git @('log', '--oneline', 'HEAD..origin/master')
+        $incomingCommits = Invoke-Git @('log', '--oneline', '--name-status', '--diff-merges=first-parent', 'HEAD..origin/master')
         $headBeforeMergeResult = Invoke-Git @('rev-parse', 'HEAD')
         if ($headBeforeMergeResult.ExitCode -eq 0) { $headBeforeMerge = $headBeforeMergeResult.Output.Trim() }
         Write-UpdateLog 'INFO' "Incoming commits:`n$($incomingCommits.Output.Trim())"

@@ -30,6 +30,7 @@ $basePath = @((Split-Path -Parent $pwshPath), (Join-Path $env:SystemRoot 'System
 $paths = @{
     base    = $basePath
     init    ="$(Join-Path $root 'bin-init');$(Split-Path -Parent $gitPath);$basePath"
+    fakegit = "$(Join-Path $root 'bin-fakegit');$(Join-Path $root 'bin-init');$basePath"
 }
 
 function New-TestFile {
@@ -44,7 +45,7 @@ function New-Step {
         [string]$Script,
         [string[]]$Arguments = @(),
         [string]$InputText,
-        [ValidateSet('deny', 'ask', 'allow', 'context', 'message')][string]$Expect,
+        [ValidateSet('deny', 'ask', 'allow', 'context', 'message', 'text')][string]$Expect,
         [string[]]$Contains = @(),
         [string[]]$Excludes = @(),
         [string[]]$LogContains = @(),
@@ -55,10 +56,14 @@ function New-Step {
         [string[]]$LogExcludes = @(),
         [string]$FilePath,
         [byte[]]$ExpectedBytes,
-        [string]$AbsentPath
+        [string]$AbsentPath,
+        [string]$PresentPath,
+        [int]$ExitCode = 0
     )
 
     return @{
+        ExitCode         = $ExitCode
+        PresentPath      = $PresentPath
         LogExcludes      = $LogExcludes
         FilePath         = $FilePath
         ExpectedBytes    = $ExpectedBytes
@@ -256,31 +261,280 @@ function ConvertTo-SlashPath {
 }
 
 function Invoke-TestInstaller {
-    param([string]$ProfileRoot)
+    param(
+        [string]$ProfileRoot,
+        [string]$ScriptPath = (Join-Path $PSScriptRoot '..\install.ps1'),
+        [string]$Arguments = '-UseSavedSwitches',
+        # PowerShell text that the child runs before the script.
+        [string]$Prelude = '',
+        [hashtable]$Environment = @{}
+    )
 
     $isInsideTestRoot = $ProfileRoot.StartsWith($root + [System.IO.Path]::DirectorySeparatorChar, [System.StringComparison]::OrdinalIgnoreCase)
     if (-not $isInsideTestRoot -or $ProfileRoot -eq $env:USERPROFILE) { throw "'$ProfileRoot' is not a test profile. The installer does not start." }
 
-    $childCommand = 'if ($env:USERPROFILE -cne $env:GUARDS_TEST_PROFILE) { [Console]::Error.WriteLine("USERPROFILE is not the test profile"); exit 97 }; & $env:GUARDS_TEST_INSTALLER -UseSavedSwitches'
+    $childCommand = 'if ($env:USERPROFILE -cne $env:GUARDS_TEST_PROFILE) { [Console]::Error.WriteLine("USERPROFILE is not the test profile"); exit 97 }; ' + $Prelude + '; & $env:GUARDS_TEST_INSTALLER ' + $Arguments
     $startInfo = [System.Diagnostics.ProcessStartInfo]::new($pwshPath)
     foreach ($argument in '-NoProfile', '-NonInteractive', '-Command', $childCommand) { $startInfo.ArgumentList.Add($argument) }
     $startInfo.Environment['USERPROFILE'] = $ProfileRoot
     $startInfo.Environment['GUARDS_TEST_PROFILE'] = $ProfileRoot
-    $startInfo.Environment['GUARDS_TEST_INSTALLER'] = Join-Path $PSScriptRoot '..\install.ps1'
+    $startInfo.Environment['GUARDS_TEST_INSTALLER'] = $ScriptPath
     $startInfo.Environment['PATH'] = "$(Split-Path -Parent $gitPath);$basePath"
+    foreach ($pair in $Environment.GetEnumerator()) { $startInfo.Environment[$pair.Key] = $pair.Value }
     $startInfo.UseShellExecute = $false
+    # The child gets its own console, so a code page that it sets does not change this console.
+    $startInfo.CreateNoWindow = $true
     $startInfo.RedirectStandardOutput = $true
     $startInfo.RedirectStandardError = $true
+    $startInfo.StandardOutputEncoding = [System.Text.UTF8Encoding]::new($false)
 
     $process = [System.Diagnostics.Process]::Start($startInfo)
     $outputTask = $process.StandardOutput.ReadToEndAsync()
     $errorTask = $process.StandardError.ReadToEndAsync()
     if (-not $process.WaitForExit($processTimeoutMilliseconds)) {
         $process.Kill($true)
-        return @{ ExitCode = 'timeout'; ErrorText = '' }
+        return @{ ExitCode = 'timeout'; ErrorText = ''; Output = '' }
     }
-    $null = $outputTask.Result
-    return @{ ExitCode = $process.ExitCode; ErrorText = $errorTask.Result.Trim() }
+    return @{ ExitCode = $process.ExitCode; ErrorText = $errorTask.Result.Trim(); Output = $outputTask.Result }
+}
+
+# A small copy of the repository with the real install.ps1 and update.ps1, committed on master.
+function New-TestClone {
+    param([string]$Path)
+
+    foreach ($scriptName in 'install.ps1', 'update.ps1') {
+        New-Item -ItemType Directory -Path $Path -Force | Out-Null
+        Copy-Item -LiteralPath (Join-Path $PSScriptRoot "..\$scriptName") -Destination $Path
+    }
+    New-TestFile (Join-Path $Path 'claude-home\settings.json') '{"permissions":{"deny":["Bash(team *)"]},"model":"team-model"}'
+    New-TestFile (Join-Path $Path 'claude-home\CLAUDE-TEAM.md') 'team rules'
+    New-TestFile (Join-Path $Path 'claude-home\output-styles\audhd.md') 'name: TeamStyle'
+    New-TestFile (Join-Path $Path 'mcp\servers.json') '{}'
+    Invoke-SetupGit 'init', '--quiet', '--template=', '--initial-branch=master', $Path
+    Add-TestCommit $Path 'first'
+}
+
+function Invoke-CloneGit {
+    param([string]$Path, [string[]]$GitArguments)
+
+    Invoke-SetupGit (@('-C', $Path, '-c', 'user.name=test', '-c', 'user.email=test@example.com', '-c', 'core.autocrlf=false', '-c', 'commit.gpgsign=false', '-c', 'core.hooksPath=NUL') + $GitArguments)
+}
+
+function Add-TestCommit {
+    param([string]$Path, [string]$Message)
+
+    Invoke-CloneGit $Path 'add', '--all'
+    Invoke-CloneGit $Path 'commit', '--quiet', '-m', $Message
+}
+
+function New-TestProfile {
+    param([string]$Name, [string]$SettingsText)
+
+    $profileRoot = Join-Path $root $Name
+    $installState = '{"switches":{"SkipStatusLine":false,"SkipMcp":true,"SkipOutputStyle":false,"SkipAutoUpdate":false},"installedFiles":[]}'
+    New-TestFile (Join-Path $profileRoot '.claude\team-setup\install-state.json') $installState
+    if ($SettingsText) { New-TestFile (Join-Path $profileRoot '.claude\settings.json') $SettingsText }
+    return $profileRoot
+}
+
+function Read-TestJson {
+    param([string]$Path)
+
+    return Get-Content -Raw -LiteralPath $Path | ConvertFrom-Json -AsHashtable
+}
+
+# The function is loaded from install.ps1, because no run of the installer can lock its own temporary file.
+function Test-FailedMove {
+    $tokens = $null
+    $parseErrors = $null
+    $installerAst = [System.Management.Automation.Language.Parser]::ParseFile((Join-Path $PSScriptRoot '..\install.ps1'), [ref]$tokens, [ref]$parseErrors)
+    $functionAst = $installerAst.Find({ param($node) $node -is [System.Management.Automation.Language.FunctionDefinitionAst] -and $node.Name -eq 'Move-FileOverTarget' }, $true)
+    if (-not $functionAst) { return 'install.ps1 has no Move-FileOverTarget' }
+    . ([scriptblock]::Create($functionAst.Extent.Text))
+
+    $sourcePath = Join-Path $root 'move\source.tmp'
+    $targetPath = Join-Path $root 'move\target.json'
+    New-TestFile $sourcePath 'new'
+    New-TestFile $targetPath 'user data'
+    (Get-Item -LiteralPath $targetPath).IsReadOnly = $true
+    $sourceLock = [System.IO.File]::Open($sourcePath, 'Open', 'Read', 'None')
+    try {
+        $hasThrown = $false
+        try { Move-FileOverTarget -SourcePath $sourcePath -TargetPath $targetPath } catch { $hasThrown = $true }
+        if (-not $hasThrown) { 'the move of a locked file did not throw' }
+        if (-not (Test-Path -LiteralPath $targetPath)) { return 'the target is gone' }
+        if ((Get-Content -Raw -LiteralPath $targetPath).Trim() -cne 'user data') { 'the target content changed' }
+        if (-not (Get-Item -LiteralPath $targetPath).IsReadOnly) { 'the target lost its ReadOnly flag' }
+    } finally {
+        $sourceLock.Dispose()
+        if (Test-Path -LiteralPath $targetPath) { (Get-Item -LiteralPath $targetPath).IsReadOnly = $false }
+    }
+}
+
+function Test-ReadOnlyTarget {
+    $clone = Join-Path $root 'clone-readonly'
+    New-TestClone $clone
+    $profileRoot = New-TestProfile 'readonly'
+    $targetPath = Join-Path $profileRoot '.claude\CLAUDE-TEAM.md'
+    New-TestFile $targetPath 'old rules'
+    (Get-Item -LiteralPath $targetPath).IsReadOnly = $true
+    try {
+        $run = Invoke-TestInstaller $profileRoot -ScriptPath (Join-Path $clone 'install.ps1')
+        if ($run.ExitCode -ne 0) { return "exit code $($run.ExitCode): $($run.ErrorText)" }
+        if ((Get-Content -Raw -LiteralPath $targetPath).Trim() -cne 'team rules') { 'the ReadOnly target was not replaced' }
+    } finally {
+        (Get-Item -LiteralPath $targetPath).IsReadOnly = $false
+    }
+}
+
+function Test-SettingsChangeDuringCopy {
+    $clone = Join-Path $root 'clone-change'
+    New-TestClone $clone
+    $profileRoot = Join-Path $root 'change'
+    $retiredHook = @{ type = 'command'; command = 'pwsh'; args = @('-File', "$(ConvertTo-SlashPath $profileRoot)/.claude/hooks/codegraph-search-guard.ps1") }
+    $oldSettings = @{ hooks = @{ PreToolUse = @(@{ matcher = 'Bash'; hooks = @($retiredHook) }) } }
+    $null = New-TestProfile 'change' ($oldSettings | ConvertTo-Json -Depth 10)
+    $oldSettings['model'] = 'user-model'
+    $oldSettings['outputStyle'] = 'UserStyle'
+    $changedSettings = @{ GUARDS_TEST_SETTINGS = $oldSettings | ConvertTo-Json -Depth 10 -Compress }
+    $settingsFile = Join-Path $profileRoot '.claude\settings.json'
+    # Another session: the first copy of the installer changes settings.json.
+    $prelude = @'
+function global:Copy-Item {
+    if (-not $global:isChanged) {
+        $global:isChanged = $true
+        Set-Content -LiteralPath (Join-Path $env:USERPROFILE '.claude\settings.json') -Value $env:GUARDS_TEST_SETTINGS
+    }
+    Microsoft.PowerShell.Management\Copy-Item @args
+}
+'@
+    $run = Invoke-TestInstaller $profileRoot -ScriptPath (Join-Path $clone 'install.ps1') -Prelude $prelude -Environment $changedSettings
+    if ($run.ExitCode -ne 0) { return "exit code $($run.ExitCode): $($run.ErrorText)" }
+    $settings = Read-TestJson $settingsFile
+    if ($settings['model'] -cne 'user-model') { "model is '$($settings['model'])', expected user-model" }
+    if ($settings['outputStyle'] -cne 'UserStyle') { "outputStyle is '$($settings['outputStyle'])', expected UserStyle" }
+    $messageCount = [regex]::Matches($run.Output, 'Removed the retired team PreToolUse hook').Count
+    if ($messageCount -ne 1) { "retired hook messages: $messageCount, expected 1" }
+}
+
+function Test-InvalidSettings {
+    $clone = Join-Path $root 'clone-invalid'
+    New-TestClone $clone
+    $profileRoot = New-TestProfile 'invalid' '{"model": '
+    $run = Invoke-TestInstaller $profileRoot -ScriptPath (Join-Path $clone 'install.ps1')
+    if ($run.ExitCode -eq 0) { 'the installer exit code is 0' }
+    if (-not $run.ErrorText.Contains('is not valid JSON')) { "the error does not name the JSON: $($run.ErrorText)" }
+    if (Test-Path -LiteralPath (Join-Path $profileRoot '.claude\CLAUDE-TEAM.md')) { 'a file was copied before the stop' }
+}
+
+function Test-InstalledCommit {
+    $clone = Join-Path $root 'clone-commit'
+    New-TestClone $clone
+    $head = (& $gitPath -C $clone rev-parse HEAD).Trim()
+    # Each row: the name, and the file that differs from the commit. An empty file name is the clean clone.
+    foreach ($row in @(
+            @('clean', ''),
+            @('changed claude-home', 'claude-home\CLAUDE-TEAM.md'),
+            @('untracked claude-home', 'claude-home\new.md'),
+            @('changed mcp', 'mcp\servers.json'),
+            @('changed install.ps1', 'install.ps1')
+        )) {
+        $name, $changedFile = $row
+        $changedPath = Join-Path $clone $changedFile
+        $originalBytes = if ($changedFile -and (Test-Path -LiteralPath $changedPath)) { [System.IO.File]::ReadAllBytes($changedPath) }
+        if ($changedFile) {
+            $addedText = if ($changedFile -like '*.json') { "`n" } else { "`n# change" }
+            [System.IO.File]::AppendAllText($changedPath, $addedText)
+        }
+        $profileRoot = New-TestProfile "commit-$($name -replace ' ', '-')"
+        $run = Invoke-TestInstaller $profileRoot -ScriptPath (Join-Path $clone 'install.ps1')
+        if ($run.ExitCode -ne 0) {
+            "${name}: exit code $($run.ExitCode): $($run.ErrorText)"
+        } else {
+            $installedCommit = (Read-TestJson (Join-Path $profileRoot '.claude\team-setup\install-state.json'))['installedCommit']
+            $expectedCommit = if ($changedFile) { $null } else { $head }
+            if ($installedCommit -cne $expectedCommit) { "${name}: installedCommit is '$installedCommit', expected '$expectedCommit'" }
+        }
+        if ($null -ne $originalBytes) {
+            [System.IO.File]::WriteAllBytes($changedPath, $originalBytes)
+        } elseif ($changedFile) {
+            Remove-Item -LiteralPath $changedPath
+        }
+    }
+}
+
+function Test-SettingsLink {
+    $clone = Join-Path $root 'clone-link'
+    $profileRoot = New-TestProfile 'link'
+    $settingsFile = Join-Path $profileRoot '.claude\settings.json'
+    $linkedFile = Join-Path $root 'dotfiles\settings.json'
+    New-TestFile $linkedFile '{}'
+    try {
+        New-Item -ItemType SymbolicLink -Path $settingsFile -Target $linkedFile -ErrorAction Stop | Out-Null
+    } catch {
+        return "SKIP: this user cannot make a symbolic link. $($_.Exception.Message)"
+    }
+    New-TestClone $clone
+    $run = Invoke-TestInstaller $profileRoot -ScriptPath (Join-Path $clone 'install.ps1')
+    if ($run.ExitCode -ne 0) { return "exit code $($run.ExitCode): $($run.ErrorText)" }
+    if ((Get-Item -LiteralPath $settingsFile -Force).LinkType -ne 'SymbolicLink') { 'settings.json is not a link' }
+    if ((Read-TestJson $linkedFile)['model'] -cne 'team-model') { 'the link target did not get the team settings' }
+}
+
+# A clone that is behind its origin. The origin has a commit with non-ASCII names and a merge commit.
+function New-UpdateFixture {
+    param([string]$Name)
+
+    $source = Join-Path $root "$Name-source"
+    $origin = Join-Path $root "$Name-origin.git"
+    $clone = Join-Path $root "$Name-clone"
+    New-TestClone $source
+    Invoke-SetupGit 'clone', '--quiet', '--bare', '--template=', $source, $origin
+    Invoke-SetupGit '-c', 'core.autocrlf=false', 'clone', '--quiet', '--template=', $origin, $clone
+
+    New-TestFile (Join-Path $source "claude-home\k$([char]0x16F)$([char]0x148).md") 'x'
+    $subject = "P$([char]0x159)idej soubor"
+    Add-TestCommit $source $subject
+    Invoke-CloneGit $source 'switch', '--quiet', '-c', 'side'
+    New-TestFile (Join-Path $source 'claude-home\merged.md') 'x'
+    Add-TestCommit $source 'side commit'
+    Invoke-CloneGit $source 'switch', '--quiet', 'master'
+    Invoke-CloneGit $source 'merge', '--quiet', '--no-ff', '-m', 'Merge side branch', 'side'
+    Invoke-CloneGit $source 'push', '--quiet', $origin, 'master'
+
+    return @{
+        Clone       = $clone
+        Subject     = $subject
+        ProfileRoot = New-TestProfile $Name
+        # Code page 437 makes a UTF-8 decode that depends on the console fail on each machine.
+        Run         = @{
+            ScriptPath  = Join-Path $clone 'update.ps1'
+            Arguments   = '-CheckIntervalMinutes 0'
+            Prelude     = '[Console]::OutputEncoding = [System.Text.Encoding]::GetEncoding(437)'
+            Environment = @{ GIT_CONFIG_NOSYSTEM = '1'; GIT_CONFIG_GLOBAL = 'NUL' }
+        }
+    }
+}
+
+function Test-UpdaterUntrackedFile {
+    $fixture = New-UpdateFixture 'update-untracked'
+    New-TestFile (Join-Path $fixture.Clone 'mcp\extra.json') '{}'
+    $run = $fixture.Run
+    $result = Invoke-TestInstaller $fixture.ProfileRoot @run
+    if ($result.ExitCode -ne 0) { return "exit code $($result.ExitCode): $($result.ErrorText)" }
+    if (-not $result.Output.Contains('untracked files in claude-home or mcp')) { "no stop message: $($result.Output)" }
+    if (Test-Path -LiteralPath (Join-Path $fixture.Clone 'claude-home\merged.md')) { 'the update merged' }
+}
+
+function Test-UpdaterLog {
+    $fixture = New-UpdateFixture 'update-log'
+    $run = $fixture.Run
+    $result = Invoke-TestInstaller $fixture.ProfileRoot @run
+    if ($result.ExitCode -ne 0) { return "exit code $($result.ExitCode): $($result.ErrorText)" }
+    $logText = [System.IO.File]::ReadAllText((Join-Path $fixture.ProfileRoot '.claude\team-setup\update.log'))
+    if (-not $logText.Contains($fixture.Subject)) { 'update.log lacks the non-ASCII commit subject' }
+    if (-not $logText.Contains("Installed k$([char]0x16F)$([char]0x148).md")) { 'update.log lacks the non-ASCII installer output' }
+    if ($logText -notmatch 'Merge side branch\r?\nA\tclaude-home/merged\.md') { 'update.log lacks the changed file of the merge commit' }
 }
 
 function Test-Upgrade {
@@ -387,6 +641,7 @@ function Test-Upgrade {
 
 $failures = [System.Collections.Generic.List[string]]::new()
 $passedCount = 0
+$skippedCount = 0
 $caseJob = $null
 try {
     New-TestFile (Join-Path $project 'msg.txt') "Subject`n`n$attributionLine"
@@ -421,6 +676,70 @@ try {
     Add-ToolCase 'loop with a command substitution' allow @{ command = $loopCommand }
     Add-ToolCase 'PowerShell alias function' deny @{ command = 'function sc { 1 }' } -ToolName 'PowerShell' -LogContains '(rule alias)'
     Add-ToolCase 'PowerShell parameter case' deny @{ command = 'function Get-Thing { param([string]$Service) $service = 1 }' } -ToolName 'PowerShell' -LogContains 'param-case'
+
+    foreach ($command in 'git restore a.txt', 'git rm -f a.txt', 'git checkout .', 'git checkout :/', 'git branch --move x') {
+        Add-ToolCase "Bash $command" deny @{ command = $command } -LogContains '(rule git)'
+    }
+    Add-ToolCase 'sed --in-place' deny @{ command = 'sed --in-place s/a/b/ a.txt' }
+    Add-ToolCase 'alias function in a pwsh heredoc' deny @{ command = "pwsh <<'EOF'`nfunction ls { 1 }`nEOF" } -LogContains '(rule alias)'
+    Add-ToolCase 'alias function piped to pwsh' deny @{ command = "echo 'function ls { 1 }' | pwsh -Command -" } -LogContains '(rule alias)'
+
+    $editAliasPath = Join-Path $project 'edit-alias.ps1'
+    New-TestFile $editAliasPath '$count = 1'
+    Add-ToolCase 'Edit that adds an alias function' deny @{ file_path = $editAliasPath; old_string = '$count = 1'; new_string = 'function ls { 1 }' } -ToolName 'Edit' -Tag 'alias-edit-ps1' -LogContains '(rule alias-edit-ps1)'
+    $editParamPath = Join-Path $project 'edit-param.ps1'
+    New-TestFile $editParamPath 'function Get-Thing { param([string]$Service) $count = 1 }'
+    Add-ToolCase 'Edit that adds a parameter-case violation' deny @{ file_path = $editParamPath; old_string = '$count = 1'; new_string = '$service = 1' } -ToolName 'Edit' -Tag 'alias-edit-ps1' -LogContains 'param-case'
+
+    # The PowerShell command forms. The guard reads them from the syntax tree.
+    foreach ($row in @(
+            @('git commit in a brace with no space', 'if ($x) {git commit -m x}'),
+            @('sed -i in a brace with no space', 'if ($x) {sed -i s/a/b/ a.txt}'),
+            @('git reset in a parenthesis argument', 'Write-Output (git reset --hard)'),
+            @('git commit after --%', 'git --% commit -m x'),
+            @('git reset in an expandable string', 'Write-Output "$(git reset --hard)"'),
+            @('git commit in a text with a parse error', 'git commit -m x; if (')
+        )) {
+        Add-ToolCase "PowerShell $($row[0])" deny @{ command = $row[1] } -ToolName 'PowerShell'
+    }
+    Add-ToolCase 'PowerShell git commit as text and in a here-string' allow @{ command = "Write-Output `"git commit`"; `$a = @'`ngit commit -m x`n'@" } -ToolName 'PowerShell'
+    Add-ToolCase 'git agent commits in a brace with no space' allow @{ command = 'if ($x) {git commit -m x}' } -ToolName 'PowerShell' -AgentType 'git'
+
+    foreach ($row in @(
+            @('git -C with an escaped space', 'git -C /d/my\ repo commit -m x'),
+            @('git commit after an escaped backslash', 'X=a\\ git commit -m x'),
+            @('cmd /c git commit', 'cmd /c git commit -m x'),
+            @('cmd //c git commit', 'cmd //c git commit -m x'),
+            @('git commit in a case branch', 'case $x in a) git commit -m x;; esac'),
+            @('sed -i in a case branch', 'case $x in a) sed -i s/a/b/ a.txt;; esac')
+        )) {
+        Add-ToolCase "Bash $($row[0])" deny @{ command = $row[1] }
+    }
+    Add-ToolCase 'Bash cmd /c echo of git commit' allow @{ command = 'cmd /c echo git commit' }
+
+    # Each attribution case uses the git agent, so only the attribution guard can deny it.
+    foreach ($row in @(
+            @('a generated-with line', 'git commit -m "Generated with Claude Code"'),
+            @('a -by trailer with a model name', 'git commit -m "Assisted-by: Claude"'),
+            @('the Anthropic address', 'git commit -m "Contact noreply@anthropic.com"'),
+            @('--trailer', 'git commit -m x --trailer "Co-Authored-By=Someone"'),
+            @('a message attached to -am', 'git commit -am"Co-Authored-By: Someone"'),
+            @('a message in a Bash variable', "m='$attributionLine'; git commit -m `"`$m`"")
+        )) {
+        Add-ToolCase "attribution in $($row[0])" deny @{ command = $row[1] } -AgentType 'git' -LogContains '(rule attr)'
+    }
+    Add-ToolCase 'attribution in a PowerShell variable' deny @{ command = "`$m = '$attributionLine'; git commit -m `$m" } -ToolName 'PowerShell' -AgentType 'git' -LogContains '(rule attr)'
+    Add-ToolCase 'attribution in a PowerShell here-string' deny @{ command = "git commit -m @'`nSubject`n`n$attributionLine`n'@" } -ToolName 'PowerShell' -AgentType 'git' -LogContains '(rule attr)'
+    Add-ToolCase 'a log search for attribution before a variable message' allow @{ command = "git log --grep='Co-Authored-By:'; git commit -m `"`$m`"" } -AgentType 'git'
+
+    $projectDrivePath = '/' + $project.Substring(0, 1).ToLowerInvariant() + (ConvertTo-SlashPath $project.Substring(2))
+    $messageTemp = Join-Path $root 'message-temp'
+    New-TestFile (Join-Path $messageTemp 'tmp-msg.txt') "Subject`n`n$attributionLine"
+    New-TestFile (Join-Path $project 'my msg.txt') "Subject`n`n$attributionLine"
+    Add-ToolCase 'attribution in a -F file with a /c/ path' deny @{ command = "git commit -F $projectDrivePath/msg.txt" } -AgentType 'git' -LogContains '(rule attr)'
+    Add-ToolCase 'attribution in a -F file with a /tmp path' deny @{ command = 'git commit -F /tmp/tmp-msg.txt' } -AgentType 'git' -LogContains '(rule attr)' -Environment @{ TEMP = $messageTemp; TMP = $messageTemp }
+    Add-ToolCase 'attribution in a -F file below a -C /c/ folder' deny @{ command = "git -C $projectDrivePath commit -F msg.txt" } -AgentType 'git' -LogContains '(rule attr)' -ExtraFields @{ cwd = $messageTemp }
+    Add-ToolCase 'attribution in a -F file with an escaped space' deny @{ command = 'git commit -F my\ msg.txt' } -AgentType 'git' -LogContains '(rule attr)'
 
     $aliasContent = 'function ls { 1 }'
     Add-ToolCase 'Write of a .ps1 with an alias function' deny @{ file_path = (Join-Path $project 'a.ps1'); content = $aliasContent } -ToolName 'Write' -Tag 'alias-file-ps1' -LogContains '(rule alias-file-ps1)'
@@ -541,6 +860,175 @@ try {
     Add-DeleteCase 'rm after an xargs argument file that ends in docker' ask 'find ../other -type f | xargs -a /tmp/docker rm -f' -ToolName 'Bash'
     Add-DeleteCase 'rm after wsl -u docker' ask 'wsl -u docker rm -rf /mnt/c/x' -ToolName 'Bash'
     Add-DeleteCase 'rm after wsl -u docker from the PowerShell tool' ask 'wsl -u docker rm -rf /mnt/c/x'
+    Add-DeleteCase 'a delete word after an open quote' ask 'echo "a; rm -rf x' -ToolName 'Bash'
+    Add-DeleteCase 'a quoted path with a backslash and a space' ask "rm -rf '$project\a\ b'" -ToolName 'Bash'
+    Add-DeleteCase 'a variable that printf -v changes' ask "d='$scratchpad\a'; printf -v d %s x; rm -rf `"`$d`"" -ToolName 'Bash'
+    Add-DeleteCase 'a variable that printf -vd changes' ask "d='$scratchpad\a'; printf -vd %s x; rm -rf `"`$d`"" -ToolName 'Bash'
+    Add-DeleteCase 'a deny of git reset --hard after -C wins over the delete ask' deny "rm -rf $outsideSlashes; git -C ../x reset --hard" -ToolName 'Bash' -LogContains '(rule git)'
+    Add-DeleteCase 'a variable that Set-Variable changes' ask "`$d = '$scratchpad\a'; Set-Variable d 'x'; Remove-Item `$d"
+
+    # The worktree mode indexes a new worktree only when its main checkout has an index.
+    foreach ($row in @(@('wt-command', $true), @('wt-enter', $true), @('wt-plain', $false))) {
+        $repository = Join-Path $root $row[0]
+        Invoke-SetupGit 'init', '--quiet', '--template=', '--initial-branch=master', $repository
+        Invoke-CloneGit $repository 'commit', '--quiet', '--allow-empty', '-m', 'first'
+        Invoke-CloneGit $repository 'worktree', 'add', '--quiet', '-b', 'side', "$repository-tree"
+        if ($row[1]) { New-TestFile (Join-Path $repository '.codegraph\codegraph.db') }
+    }
+    $initScript = Join-Path $HooksRoot 'codegraph-init.ps1'
+    $commandPayload = New-Payload -ToolName 'Bash' -ToolInput @{ command = "git -C `"$(ConvertTo-SlashPath (Join-Path $root 'wt-command'))`" worktree add -b side x" }
+    Add-Case 'init: worktree mode indexes the worktree of a git -C command' (New-Step -Script $initScript -Arguments 'worktree' -InputText $commandPayload -Expect allow -PathName 'init' -PresentPath (Join-Path $root 'wt-command-tree\.codegraph\codegraph.db'))
+    $enterPayload = New-Payload -ToolName 'EnterWorktree' -ToolInput @{ name = 'side' } -ExtraFields @{ cwd = (Join-Path $root 'wt-enter') }
+    Add-Case 'init: worktree mode indexes after EnterWorktree' (New-Step -Script $initScript -Arguments 'worktree' -InputText $enterPayload -Expect allow -PathName 'init' -PresentPath (Join-Path $root 'wt-enter-tree\.codegraph\codegraph.db'))
+    $plainPayload = New-Payload -ToolName 'EnterWorktree' -ToolInput @{ name = 'side' } -ExtraFields @{ cwd = (Join-Path $root 'wt-plain') }
+    Add-Case 'init: worktree mode leaves a worktree of an unindexed checkout' (New-Step -Script $initScript -Arguments 'worktree' -InputText $plainPayload -Expect allow -PathName 'init' -AbsentPath (Join-Path $root 'wt-plain-tree\.codegraph'))
+
+    # A fake git records that the hook started git. It never reads the path.
+    $gitMarker = Join-Path $root 'fakegit.marker'
+    New-TestFile (Join-Path $root 'bin-fakegit\git.cmd') "@echo off`r`necho x> `"$gitMarker`"`r`nexit /b 1"
+    $uncPayload = @{ session_id = 'start'; cwd = '\\no-such-server\share'; hook_event_name = 'SessionStart' } | ConvertTo-Json -Compress
+    $localPayload = @{ session_id = 'start'; cwd = $project; hook_event_name = 'SessionStart' } | ConvertTo-Json -Compress
+    Add-Case 'init: startup with a UNC cwd starts no git' @(
+        (New-Step -Script $initScript -InputText $uncPayload -Expect allow -PathName 'fakegit' -AbsentPath $gitMarker),
+        (New-Step -Script $initScript -InputText $localPayload -Expect allow -PathName 'fakegit' -PresentPath $gitMarker)
+    )
+
+    # SystemRoot points to an empty folder, so notify.ps1 cannot start Windows PowerShell and shows no toast.
+    $notifyWrapper = Join-Path $root 'notify-wrapper.ps1'
+    New-TestFile $notifyWrapper "`$env:SystemRoot = '$(Join-Path $root 'no-windows')'`n& '$(Join-Path $HooksRoot 'notify.ps1')'"
+    foreach ($row in @(
+            @('a finished turn gets a toast', @{ hook_event_name = 'Stop'; last_assistant_message = 'Done.' }, $true),
+            @('the wait line gets no toast', @{ hook_event_name = 'Stop'; last_assistant_message = "Waiting for agents. Nothing needed from you now." }, $false),
+            @('a running background task gets no toast', @{ hook_event_name = 'Stop'; background_tasks = @(@{ id = 'b1' }) }, $false),
+            @('a subagent gets no toast', @{ hook_event_name = 'Stop'; agent_id = 'a1' }, $false),
+            @('a question gets a toast', @{ hook_event_name = 'PreToolUse'; tool_name = 'AskUserQuestion'; tool_input = @{ questions = @(@{ question = 'Which?' }) } }, $true)
+        )) {
+        $name, $fields, $hasToast = $row
+        $fields['session_id'] = 's1'
+        $stampFile = Join-Path $root "profiles\$($cases.Count)\.claude\cache\notify\s1.last"
+        $stepCheck = if ($hasToast) { @{ PresentPath = $stampFile } } else { @{ AbsentPath = $stampFile } }
+        Add-Case "notify: $name" (New-Step -Script $notifyWrapper -InputText ($fields | ConvertTo-Json -Depth 5 -Compress) -Expect allow @stepCheck)
+    }
+
+    $statusFolder = Join-Path $root 'status-project'
+    New-TestFile (Join-Path $statusFolder '.git\HEAD') 'ref: refs/heads/status-branch'
+    $statusPayload = @{
+        session_id     = 'status'
+        workspace      = @{ current_dir = $statusFolder }
+        model          = @{ display_name = 'Test Model' }
+        context_window = @{ current_usage = @{ input_tokens = 250000 }; context_window_size = 1000000; used_percentage = 25 }
+    } | ConvertTo-Json -Depth 5 -Compress
+    $statusScript = Join-Path $HooksRoot '..\statusline.ps1'
+    Add-Case 'statusline: the folder, the branch, the model, and the context' (New-Step -Script $statusScript -InputText $statusPayload -Expect text -Contains 'status-project', 'status-branch', 'Test Model', 'ctx 25%')
+    Add-Case 'statusline: invalid JSON still prints a line' (New-Step -Script $statusScript -InputText '{"model": ' -Expect text)
+
+    $compactScript = Join-Path $HooksRoot '..\skills\strategic-compact\suggest-compact.ps1'
+    $transcript = Join-Path $root 'transcript.jsonl'
+    New-TestFile $transcript '{"message":{"usage":{"input_tokens":200000}}}'
+    $compactPayload = @{ session_id = 'compact'; transcript_path = $transcript; hook_event_name = 'UserPromptSubmit' } | ConvertTo-Json -Compress
+    $compactStep = @{ Script = $compactScript; InputText = $compactPayload; Environment = @{ COMPACT_CONTEXT_WINDOW = ''; COMPACT_CONTEXT_PERCENT = '' } }
+    Add-Case 'compact: one reminder for one level' @(
+        (New-Step @compactStep -Expect message -Contains 'Context is at 20%'),
+        (New-Step @compactStep -Expect allow)
+    )
+
+    # A global option before the subcommand. settings.json does not see these commands, so the guard does.
+    foreach ($row in @(
+            @('Bash', 'git -C ../x clean -f', 'git'),
+            @('Bash', 'git -c a.b=1 rebase main', ''),
+            @('Bash', 'git --no-pager filter-branch', 'git'),
+            @('Bash', 'git -C ../x branch -D y', ''),
+            @('Bash', 'git -C ../x checkout -- a', 'git'),
+            @('PowerShell', 'git -C ../x clean -f', ''),
+            @('PowerShell', 'git -C ../x rebase main', 'git'),
+            @('PowerShell', 'git -C ../x filter-branch', ''),
+            @('PowerShell', 'git -c a.b=1 branch -D y', 'git'),
+            @('PowerShell', 'git --no-pager checkout -- a', 'git')
+        )) {
+        $shell, $command, $agent = $row
+        Add-ToolCase "$shell $command asks, agent '$agent'" ask @{ command = $command } -ToolName $shell -AgentType $agent -LogContains '(rule git)'
+    }
+    Add-ToolCase 'git -C reset --hard from the git agent' deny @{ command = 'git -C ../x reset --hard' } -AgentType 'git' -LogContains '(rule git)'
+    Add-ToolCase 'git -C reset --hard from another agent' deny @{ command = 'git -C ../x reset --hard' } -ToolName 'PowerShell' -LogContains '(rule git)'
+    Add-ToolCase 'git -C checkout -- from another agent' deny @{ command = 'git -C ../x checkout -- a' } -LogContains '(rule git)'
+    Add-ToolCase 'a deny of the git guard wins over its ask' deny @{ command = 'git -C ../x clean -f; git commit -m x' } -LogContains '(rule git)'
+    Add-ToolCase 'destructive words in a message and a log search' allow @{ command = 'git -C ../x commit -m "clean rebase reset --hard branch -D"; git -C ../x log --grep="reset --hard"' } -AgentType 'git'
+    Add-ToolCase 'harmless forms after -C' allow @{ command = 'git -C ../x reset --soft HEAD~1; git -C ../x checkout main; git -C ../x branch -d y' } -AgentType 'git'
+    Add-ToolCase 'destructive commands with no global option' allow @{ command = 'git clean -f; git rebase main; git filter-branch; git branch -D y; git checkout -- a; git reset --soft HEAD~1' } -AgentType 'git'
+    foreach ($command in 'git reset HEAD~1 --hard', 'bash -c "git reset --hard"') {
+        Add-ToolCase "$command from the git agent" deny @{ command = $command } -AgentType 'git' -LogContains '(rule git)'
+    }
+
+    # An unquoted `$(...)` as the folder after -C.
+    foreach ($row in @(
+            @('Bash', 'deny', 'git -C $(git rev-parse --show-toplevel) reset --hard'),
+            @('Bash', 'ask', 'git -C $(pwd) clean -fdx'),
+            @('Bash', 'deny', 'x=$(git -C $(pwd) reset --hard)'),
+            @('PowerShell', 'deny', 'gci D:\git | % { git -C $($_.FullName) reset --hard }'),
+            @('PowerShell', 'ask', 'gci D:\git | % { git -C D:\git\$($_.Name) clean -fdx }')
+        )) {
+        $shell, $expected, $command = $row
+        Add-ToolCase "$shell $command" $expected @{ command = $command } -ToolName $shell -LogContains '(rule git)'
+    }
+    Add-ToolCase 'attribution after a -C substitution folder' deny @{ command = "git -C `$(pwd) commit -m `"Subject`n`n$attributionLine`"" } -AgentType 'git' -LogContains '(rule attr)'
+    Add-ToolCase 'git -C a substitution folder status' allow @{ command = 'git -C $(pwd) status' }
+    Add-ToolCase 'a heredoc commit message that names git reset --hard' allow @{ command = "git commit -m `"`$(cat <<'EOF'`nSubject`n`nThe guard's deny of git reset --hard (also after -C) stays.`nEOF`n)`"" } -AgentType 'git'
+
+    # A `)` of a list marker in a heredoc does not end the substitution, so the quoted text stays text.
+    Add-ToolCase 'a heredoc pull request body with a list marker and a quoted git commit' allow @{ command = "gh pr create --title x --body `"`$(cat <<'EOF'`n1) Run `"git add . && git commit -m x`" after the build`n2) Done`nEOF`n)`"" }
+    Add-ToolCase 'a heredoc commit message with a list marker and a quoted git reset --hard' allow @{ command = "git commit -m `"`$(cat <<'EOF'`nSubject`n`n1) Deny `"cd x && git reset --hard HEAD~1`" too`nEOF`n)`"" } -AgentType 'git'
+    Add-ToolCase 'a heredoc pull request body with a list marker and a quoted git -C clean' allow @{ command = "gh pr create --title x --body `"`$(cat <<'EOF'`n1) Run `"cd x; git -C y clean -fdx now`" after`nEOF`n)`"" }
+
+    # The process timeout of the runner fails this case when the deep nesting makes the hook slow.
+    Add-ToolCase 'git commit before 600 nested substitutions' deny @{ command = 'git commit -m x; echo ' + ('$(a ' * 600) + (')' * 600) } -LogContains '(rule git)'
+    Add-ToolCase 'a deny after a -C substitution folder wins over an earlier ask' deny @{ command = 'git -C x clean -f; git -C $(pwd) reset --hard' } -LogContains '(rule git)'
+
+    # An odd quote in a quoted substitution does not turn a later heredoc body or comment into a command.
+    Add-ToolCase 'a file heredoc that names git commit after a quoted substitution with an odd quote' allow @{ command = "N=`"`$(grep -c '`"' a.json)`"`ncat > n.md <<'EOF'`ngit commit -m x`nEOF" }
+    Add-ToolCase 'a comment that names git commit after a quoted substitution with an odd quote' allow @{ command = "V=`"`$(awk -F'`"' '{print `$2}' a.txt)`"`n# Build first; git commit comes later" }
+
+    # A wrapper argument that ends in cmd does not hide the git command.
+    foreach ($command in 'env PATH="/c/Program Files/Git/cmd" git commit -m x', 'env -C D:\cmd git commit -m x', 'env -C D:\cmd git -C /c commit -m x', 'xargs cmd /d /c git commit -m x', 'cmd //C git commit -m x') {
+        Add-ToolCase "Bash $command" deny @{ command = $command } -LogContains '(rule git)'
+    }
+
+    # The first copy of the installer changes settings.json, as another session does.
+    $raceClone = Join-Path $root 'clone-race'
+    New-TestClone $raceClone
+    $raceWrapper = Join-Path $root 'race-wrapper.ps1'
+    New-TestFile $raceWrapper @"
+param([string]`$Race)
+if (-not `$env:USERPROFILE.StartsWith('$root\')) { exit 97 }
+`$global:race = `$Race
+function global:Copy-Item {
+    `$settings = Join-Path `$env:USERPROFILE '.claude\settings.json'
+    switch (`$global:race) {
+        'empty' { [System.IO.File]::WriteAllText(`$settings, '') }
+        'blank' { [System.IO.File]::WriteAllText(`$settings, '  ') }
+        'deleted' { [System.IO.File]::Delete(`$settings) }
+    }
+    `$global:race = ''
+    Microsoft.PowerShell.Management\Copy-Item @args
+}
+try { & '$(Join-Path $raceClone 'install.ps1')' -UseSavedSwitches } catch { [Console]::Out.Write(`$_.Exception.Message); exit 1 }
+[Console]::Out.Write((Get-Content -Raw -LiteralPath (Join-Path `$env:USERPROFILE '.claude\settings.json')))
+"@
+    foreach ($row in @(
+            @('emptied', 'empty', [byte[]]@()),
+            @('left with whitespace only', 'blank', [byte[]](32, 32)),
+            @('deleted', 'deleted', $null)
+        )) {
+        $name, $race, $expectedBytes = $row
+        $profileRoot = New-TestProfile "profiles\$($cases.Count)" '{"model":"user-model"}'
+        $fileCheck = @{ FilePath = Join-Path $profileRoot '.claude\settings.json' }
+        if ($null -ne $expectedBytes) { $fileCheck['ExpectedBytes'] = $expectedBytes }
+        Add-Case "install: settings.json $name during the copy is not written" (New-Step -Script $raceWrapper -Arguments '-Race', $race -InputText '' -Expect text -ExitCode 1 -Contains 'held settings at the start of this run' -PathName 'init' @fileCheck)
+    }
+    foreach ($row in @(@('no settings.json', ''), @('a blank settings.json', '  '))) {
+        $name, $startText = $row
+        $null = New-TestProfile "profiles\$($cases.Count)" $startText
+        Add-Case "install: $name at the start gets the team settings" (New-Step -Script $raceWrapper -InputText '' -Expect text -Contains '"team-model"' -PathName 'init')
+    }
 
     $lineEndingScript = Join-Path $HooksRoot 'line-endings.ps1'
     $allCrlf = "[*]`nend_of_line = crlf`n"
@@ -696,13 +1184,15 @@ try {
             $errorOutput = $errorTask.Result.Trim()
             $logText = (Get-ChildItem -LiteralPath $stateRoot -Filter '*.log' | Get-Content -Raw) -join "`n"
 
-            if ($process.ExitCode -ne 0) { $problems.Add("step $stepNumber exit code $($process.ExitCode)") }
+            if ($process.ExitCode -ne $step.ExitCode) { $problems.Add("step $stepNumber exit code $($process.ExitCode), expected $($step.ExitCode): $output") }
             if ($errorOutput) { $problems.Add("step $stepNumber wrote to stderr: $errorOutput") }
             if (-not $step.ErrorLogExpected -and -not ($step.LogContains -contains '[ERROR]') -and $logText.Contains('[ERROR]')) { $problems.Add("step $stepNumber logged an error: $($logText.Trim())") }
 
             $checkedText = $output
             if ($step.Expect -eq 'allow') {
                 if ($output) { $problems.Add("step $stepNumber expected allow, got: $output") }
+            } elseif ($step.Expect -eq 'text') {
+                if (-not $output) { $problems.Add("step $stepNumber printed nothing") }
             } else {
                 $json = $null
                 if ($output -and $output -notmatch "`n") {
@@ -730,6 +1220,7 @@ try {
                 if ($logText.Contains($text)) { $problems.Add("step $stepNumber log must not hold '$text'") }
             }
             if ($step.AbsentPath -and (Test-Path -LiteralPath $step.AbsentPath)) { $problems.Add("step $stepNumber made '$($step.AbsentPath)'") }
+            if ($step.PresentPath -and -not (Test-Path -LiteralPath $step.PresentPath)) { $problems.Add("step $stepNumber did not make '$($step.PresentPath)'") }
             if ($step.FilePath) {
                 if ($null -eq $step.ExpectedBytes) {
                     if (Test-Path -LiteralPath $step.FilePath) { $problems.Add("step $stepNumber made the file") }
@@ -780,12 +1271,76 @@ try {
             @($skippedTypes | Where-Object { $_ -cmatch $subagentMatcher }).Count -eq 0
         "settings: each hook script exists $missingHookScripts" = $hookScriptPaths.Count -gt 0 -and $missingHookScripts.Count -eq 0
         "code-search.md: $maximumHookContextLength characters or less" = $codeSearchText.Length -le $maximumHookContextLength
+        'CLAUDE-MAIN.md: 9500 characters or less'        = $rulesText.Length -le 9500
+        'orchestrate.md: 18500 characters or less'       = (Get-Content -Raw -LiteralPath (Join-Path $claudeHomeSource 'commands\orchestrate.md')).Length -le 18500
     }
+
+    $permissions = $settings['permissions']
+    $allEntries = @($permissions['allow']) + @($permissions['deny']) + @($permissions['ask'])
+    $colonEntries = @($allEntries | Where-Object { $_.EndsWith(':*)') })
+    $plainSqlEntries = @($allEntries | Where-Object { $_ -match '^(Bash|PowerShell)\((DROP|TRUNCATE)\s' })
+    $distinctEntries = [System.Collections.Generic.HashSet[string]]::new([string[]]$allEntries, [System.StringComparer]::Ordinal)
+    $requiredDeny = @('Bash(rm -rf /)')
+    $requiredAsk = @('PowerShell(Start-Process *RunAs*)')
+    foreach ($tool in 'Bash', 'PowerShell') {
+        foreach ($pattern in 'git push --force-with-lease*', 'git push * --force-with-lease*', 'git -C * push --force-with-lease*', 'git -C * push * --force-with-lease*', 'git push * :**', 'git -C * push * :**', 'sqlcmd*TRUNCATE *') {
+            $requiredDeny += "$tool($pattern)"
+        }
+    }
+    # A * after -C also covers a commit message, so tool-guard.ps1 checks every other git -C command.
+    $wideEntries = @($allEntries | Where-Object { $_.Contains('git -C ') -and $_ -cnotmatch '^(Bash|PowerShell)\(git -C \* push[ )]' })
+    $staticChecks["settings: a git -C entry is for push only $wideEntries"] = $wideEntries.Count -eq 0
+    $requiredDeny += 'PowerShell(Invoke-Sqlcmd*TRUNCATE *)'
+    $missingDeny = @($requiredDeny | Where-Object { $_ -cnotin @($permissions['deny']) })
+    $missingAsk = @($requiredAsk | Where-Object { $_ -cnotin @($permissions['ask']) })
+    $staticChecks["settings: no permission entry ends in :* $colonEntries"] = $colonEntries.Count -eq 0
+    $staticChecks["settings: no plain SQL entry $plainSqlEntries"] = $plainSqlEntries.Count -eq 0
+    $staticChecks['settings: no permission entry is a duplicate'] = $distinctEntries.Count -eq $allEntries.Count
+    $staticChecks["settings: the deny entries exist, missing: $missingDeny"] = $missingDeny.Count -eq 0
+    $staticChecks["settings: the ask entries exist, missing: $missingAsk"] = $missingAsk.Count -eq 0
+    $staticChecks['settings: rm -rf /* is not denied'] = 'Bash(rm -rf /*)' -cnotin @($permissions['deny'])
+
+    $untrackedSentence = 'Also run `git status --porcelain -uall`. Read each `??` file of the task in full.'
+    foreach ($relativePath in 'agents\reviewer.md', 'agents\docs-updater.md', 'commands\orchestrate.md', 'team-rules\shared\implementer-rules.md', 'team-rules\steps\final-suite.md', 'team-rules\workflows\review.md') {
+        $staticChecks["${relativePath}: holds the untracked-file sentence"] = (Get-Content -Raw -LiteralPath (Join-Path $claudeHomeSource $relativePath)).Contains($untrackedSentence)
+    }
+
+    # Move-Item -Force deletes the target before the move.
+    foreach ($scriptName in 'install.ps1', 'update.ps1') {
+        $parseTokens = $null
+        $parseErrors = $null
+        $scriptAst = [System.Management.Automation.Language.Parser]::ParseFile((Join-Path $PSScriptRoot "..\$scriptName"), [ref]$parseTokens, [ref]$parseErrors)
+        $moveCalls = $scriptAst.FindAll({ param($node) $node -is [System.Management.Automation.Language.CommandAst] -and $node.GetCommandName() -eq 'Move-Item' }, $true)
+        $staticChecks["${scriptName}: no Move-Item call"] = @($moveCalls).Count -eq 0
+    }
+
     foreach ($check in $staticChecks.GetEnumerator()) {
         if ($check.Value) { $passedCount++ } else { $failures.Add($check.Key) }
     }
 
     $upgradeProblems = @(Test-Upgrade)
+
+    $installerTests = [ordered]@{
+        'install: a failed move keeps the target and its ReadOnly flag' = 'Test-FailedMove'
+        'install: a ReadOnly target is replaced'                        = 'Test-ReadOnlyTarget'
+        'install: a settings.json change during the copy survives'      = 'Test-SettingsChangeDuringCopy'
+        'install: invalid settings.json stops before the first copy'    = 'Test-InvalidSettings'
+        'install: installedCommit is null for uncommitted files'        = 'Test-InstalledCommit'
+        'install: a symbolic link at settings.json stays a link'        = 'Test-SettingsLink'
+        'update: an untracked mcp file stops the update'                = 'Test-UpdaterUntrackedFile'
+        'update: the log holds non-ASCII text and the changed files'    = 'Test-UpdaterLog'
+    }
+    foreach ($test in $installerTests.GetEnumerator()) {
+        $problems = @(try { & $test.Value } catch { "$($_.Exception.Message) at line $($_.InvocationInfo.ScriptLineNumber)" })
+        if ($problems.Count -eq 0) {
+            $passedCount++
+        } elseif ($problems[0].StartsWith('SKIP: ')) {
+            $skippedCount++
+            Write-Host "SKIP $($test.Key): $($problems[0].Substring(6))"
+        } else {
+            $failures.Add("$($test.Key): $($problems -join '; ')")
+        }
+    }
 
     $results = @($caseJob | Receive-Job -Wait -AutoRemoveJob)
     $caseJob = $null
@@ -802,6 +1357,6 @@ try {
 }
 
 foreach ($failure in $failures) { Write-Host "FAIL $failure" }
-Write-Host ('Passed {0}, failed {1}, skipped 0, in {2:n1} s' -f $passedCount, $failures.Count, $stopwatch.Elapsed.TotalSeconds)
+Write-Host ('Passed {0}, failed {1}, skipped {2}, in {3:n1} s' -f $passedCount, $failures.Count, $skippedCount, $stopwatch.Elapsed.TotalSeconds)
 if ($failures.Count -gt 0) { exit 1 }
 exit 0

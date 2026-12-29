@@ -31,6 +31,7 @@ $findExecFlagNames = @('-exec', '-execdir', '-ok', '-okdir')
 $textArgumentCommandNames = @('grep', 'egrep', 'fgrep', 'rg', 'echo', 'printf', 'cat', 'ls', 'sed', 'awk')
 $remoteRefPattern = '^(origin/|remotes/|refs/remotes/)'
 $maxMessageFileBytes = 1MB
+$maxSubstitutionLevels = 10
 $attributionPatterns = @(
     '^\s*co-authored-by\s*:',
     '^\W*generated\s+(with|by)\b.*\b(claude|anthropic|copilot|chatgpt|openai|gpt|gemini|codex|cursor)\b',
@@ -41,6 +42,8 @@ $attributionPatterns = @(
 $aliasReason = 'The function name `{0}` is a built-in PowerShell alias{1}. An alias runs before a function with the same name, so a call to `{0}` does not run your function. Give the function a Verb-Noun name that is not an alias, such as `Remove-TempFolder`. Do not write the same code with another tool.'
 $paramCaseReason = 'The variable `${0}` differs from the parameter `${1}` only in letter case. PowerShell variable names are not case-sensitive, so this assignment changes the parameter. Give the variable a different name.'
 $gitReason = 'Only the `git` agent runs `git {0}`. Send this operation to the `git` agent with the `Agent` tool. When the user wants to run it, tell the user to type it with `!`. Do not run it with another command form or another tool.'
+$gitResetHardReason = '`git reset --hard` discards changes with no way back, also after a global option such as `-C`. When the user wants to run it, tell the user to type it with `!`. Do not run it with another command form or another tool.'
+$gitAskReason = '`git {0}` after a global option, such as `-C`, can delete work or rewrite history. Check the repository and the command before you approve. For the agent: do not run it with another command form or another tool.'
 $noTrackReason = 'Add `--no-track` to `git worktree add -b`. A branch made from a remote ref tracks that ref, and a plain `git push` then targets the default branch.'
 $sedReason = '`sed -i` changes CRLF line endings to LF in Git Bash on Windows. Edit the file with the Edit tool. Do not edit it with perl, python, node, or another script.'
 $attributionReason = 'The commit message holds an AI attribution line, such as `Co-Authored-By:` or "Generated with". The team rules forbid this line in a commit message. Remove the line, and run the commit again. Do not add the line with another command or another tool.'
@@ -176,6 +179,7 @@ function ConvertTo-CommandSegments {
 
     $isPowerShell = $ToolName -eq 'PowerShell'
     $escapeCharacter = if ($isPowerShell) { [char]96 } else { [char]92 }
+    $keptPairCharacters = if ($isPowerShell) { '(', ')' } else { '(', ')', ' ', '\' }
     $isAnsiQuote = $false
     $segments = [System.Collections.Generic.List[object]]::new()
     $words = [System.Collections.Generic.List[string]]::new()
@@ -207,7 +211,7 @@ function ConvertTo-CommandSegments {
             $hasWord = $true
             continue
         }
-        if ($character -eq '\' -and $index + 1 -lt $CommandText.Length -and $CommandText[$index + 1] -in '(', ')') {
+        if ($character -eq '\' -and $index + 1 -lt $CommandText.Length -and $CommandText[$index + 1] -in $keptPairCharacters) {
             [void]$word.Append($character).Append($CommandText[$index + 1])
             $hasWord = $true
             $index++
@@ -350,13 +354,38 @@ function Test-IsToolSubcommand {
     return $PrefixWords.Count -lt 2 -or $PrefixWords[-2] -cnotmatch '^(-[A-Za-z]*[aCDdgu]|--(user|group|chdir|arg-file|argv0|distribution))$'
 }
 
+function Find-CmdSwitchIndex {
+    param([string[]]$Words)
+
+    for ($wordIndex = 1; $wordIndex -lt $Words.Count -and $Words[$wordIndex].StartsWith('/'); $wordIndex++) {
+        if ($Words[$wordIndex] -match '^//?[ck]$') { return $wordIndex }
+    }
+    return -1
+}
+
 function Get-GitSegments {
     param([object[]]$Segments, [int]$Depth = 0)
 
-    foreach ($segment in $Segments) {
-        $words = @(Get-CommandWords -Words $segment.Words)
-        $words = @(Get-UnwrappedWords -Words $words -InnerNames 'git', 'bash', 'sh')
+    foreach ($segment in (Expand-CaseSegments -Segments $Segments)) {
+        $commandWords = @(Get-CommandWords -Words $segment.Words)
+        $words = @(Get-UnwrappedWords -Words $commandWords -InnerNames 'git', 'bash', 'sh', 'cmd')
+        if ((Get-CommandName $words[0]) -eq 'cmd' -and (Find-CmdSwitchIndex -Words $words) -lt 0) {
+            $words = @(Get-UnwrappedWords -Words $commandWords -InnerNames 'git', 'bash', 'sh')
+        }
         $commandName = Get-CommandName $words[0]
+        if ($commandName -eq 'cmd' -and $Depth -lt 2) {
+            $switchIndex = Find-CmdSwitchIndex -Words $words
+            if ($switchIndex -gt 0 -and $switchIndex + 1 -lt $words.Count) {
+                $innerWords = @($words[($switchIndex + 1)..($words.Count - 1)])
+                $innerSegments = @(if ($innerWords.Count -eq 1) {
+                    ConvertTo-CommandSegments -CommandText $innerWords[0] -ToolName 'PowerShell'
+                } else {
+                    [pscustomobject]@{ Words = $innerWords }
+                })
+                Get-GitSegments -Segments $innerSegments -Depth ($Depth + 1)
+            }
+            continue
+        }
         if ($commandName -in 'bash', 'sh' -and $Depth -lt 2) {
             $innerText = Get-ShellCommandText -Words $words
             if ($innerText) { Get-GitSegments -Segments (ConvertTo-CommandSegments -CommandText $innerText -ToolName 'Bash') -Depth ($Depth + 1) }
@@ -367,9 +396,10 @@ function Get-GitSegments {
         if (-not $options) { continue }
         $restWords = @(if ($options.SubcommandIndex + 1 -lt $words.Count) { $words[($options.SubcommandIndex + 1)..($words.Count - 1)] })
         [pscustomobject]@{
-            Subcommand = $words[$options.SubcommandIndex]
-            RestWords  = $restWords
-            Directory  = $options.Directory
+            Subcommand      = $words[$options.SubcommandIndex]
+            RestWords       = $restWords
+            Directory       = $options.Directory
+            HasGlobalOption = $options.SubcommandIndex -gt 1
         }
     }
 }
@@ -382,6 +412,40 @@ function ConvertTo-ScriptAst {
     $scriptAst = [System.Management.Automation.Language.Parser]::ParseInput($Text, [ref]$tokens, [ref]$parseErrors)
     if ($parseErrors.Count -gt 0) { return $null }
     return $scriptAst
+}
+
+function Get-PowerShellSegments {
+    param([System.Management.Automation.Language.ScriptBlockAst]$ScriptAst)
+
+    $commandAsts = $ScriptAst.FindAll({ param($node) $node -is [System.Management.Automation.Language.CommandAst] }, $true)
+    foreach ($commandAst in $commandAsts) {
+        $elementTexts = foreach ($element in $commandAst.CommandElements) {
+            $isString = $element -is [System.Management.Automation.Language.StringConstantExpressionAst] -or $element -is [System.Management.Automation.Language.ExpandableStringExpressionAst]
+            $holdsCommands = -not $isString -and ($element -is [System.Management.Automation.Language.ScriptBlockExpressionAst] -or $element.Find({ param($node) $node -is [System.Management.Automation.Language.CommandAst] }, $true))
+            if ($holdsCommands) { '$_nested' } else { $element.Extent.Text }
+        }
+        $flatText = Remove-NonCommandText -CommandText ($elementTexts -join ' ') -ToolName 'PowerShell'
+        ConvertTo-CommandSegments -CommandText $flatText -ToolName 'PowerShell'
+    }
+}
+
+function Get-UnsubstitutedSegments {
+    param([string]$CommandText, [string]$ToolName)
+
+    $escapeCharacter = if ($ToolName -eq 'PowerShell') { '`' } else { '\\' }
+    $innermostPattern = '(?<!{0})\$\((?>"(?:{0}.|[^"{0}])*"|''[^'']*''|\$(?!\()|[^()"''$]+|\((?<depth>)|\)(?<-depth>))*(?(depth)(?!))\)' -f $escapeCharacter
+    # A `)` in a heredoc body or a comment would end a substitution match too early.
+    $text = if ($ToolName -eq 'PowerShell') { $CommandText } else { Remove-NonCommandText -CommandText $CommandText -ToolName $ToolName }
+    # The tokenizer splits a command at an unquoted `$(`, so each level of substitution is also read as one word.
+    for ($level = 0; $level -lt $maxSubstitutionLevels -and [regex]::IsMatch($text, $innermostPattern); $level++) {
+        $text = [regex]::Replace($text, $innermostPattern, '$$_nested')
+        $scriptAst = if ($ToolName -eq 'PowerShell') { ConvertTo-ScriptAst -Text $text }
+        if ($scriptAst) {
+            Get-PowerShellSegments -ScriptAst $scriptAst
+        } else {
+            ConvertTo-CommandSegments -CommandText (Remove-NonCommandText -CommandText $text -ToolName $ToolName) -ToolName $ToolName
+        }
+    }
 }
 
 function Get-DefinedFunctionNames {
@@ -602,6 +666,9 @@ function Test-GitGuard {
         if ($isDenied -and -not $isGitAgent) {
             Write-GuardDeny -Reason ($gitReason -f $subcommand) -LogWord ('git {0}' -f $subcommand)
         }
+        if ($subcommand -ceq 'reset' -and $restWords -ccontains '--hard') {
+            Write-GuardDeny -Reason $gitResetHardReason -LogWord 'git reset --hard'
+        }
         if ($hasNewBranch) {
             $hasRemoteRef = @($restWords | Where-Object { $_ -cmatch $remoteRefPattern }).Count -gt 0
             if ($hasRemoteRef -and -not ($restWords -ccontains '--no-track')) {
@@ -611,10 +678,22 @@ function Test-GitGuard {
     }
 }
 
+function Find-GitAskCommand {
+    param([object[]]$Segments)
+
+    foreach ($gitSegment in (Get-GitSegments -Segments $Segments)) {
+        if (-not $gitSegment.HasGlobalOption) { continue }
+        $subcommand = $gitSegment.Subcommand
+        if ($subcommand -cin 'clean', 'rebase', 'filter-branch') { return $subcommand }
+        if ($subcommand -ceq 'checkout' -and $gitSegment.RestWords -ccontains '--') { return 'checkout --' }
+        if ($subcommand -ceq 'branch' -and @($gitSegment.RestWords | Where-Object { $_ -cmatch '^-[A-Za-z]*D[A-Za-z]*$' }).Count -gt 0) { return 'branch -D' }
+    }
+}
+
 function Test-SedGuard {
     param([object[]]$Segments, [int]$Depth = 0)
 
-    foreach ($segment in $Segments) {
+    foreach ($segment in (Expand-CaseSegments -Segments $Segments)) {
         $words = @(Get-CommandWords -Words $segment.Words)
         $firstName = Get-CommandName $words[0]
         if ($firstName -in 'bash', 'sh' -and $Depth -lt 2) {
@@ -641,6 +720,10 @@ function Read-CommitMessageFile {
 
     try {
         if ([string]::IsNullOrWhiteSpace($PathText) -or $PathText -eq '-') { return $null }
+        if ($toolName -eq 'Bash') {
+            $PathText = ConvertFrom-GitBashPath -PathText ($PathText -replace '\\ ', ' ')
+            $GitDirectory = ConvertFrom-GitBashPath -PathText ($GitDirectory -replace '\\ ', ' ')
+        }
         $baseDirectory = $WorkingDirectory
         if ($GitDirectory) {
             $baseDirectory = if ([System.IO.Path]::IsPathRooted($GitDirectory)) { $GitDirectory } else { Join-Path $WorkingDirectory $GitDirectory }
@@ -658,6 +741,7 @@ function Get-CommitMessageTexts {
     param([string]$CommandText, [object[]]$CommitSegments, [string]$WorkingDirectory)
 
     $texts = [System.Collections.Generic.List[string]]::new()
+    $inlineTexts = [System.Collections.Generic.List[string]]::new()
     foreach ($commitSegment in $CommitSegments) {
         $words = $commitSegment.RestWords
         for ($wordIndex = 0; $wordIndex -lt $words.Count; $wordIndex++) {
@@ -665,17 +749,17 @@ function Get-CommitMessageTexts {
             $hasNextWord = $wordIndex + 1 -lt $words.Count
             if ($word -ceq '--') { break }
             if ($word -ceq '--message' -or $word -cmatch '^-[A-Za-z]*m$') {
-                if ($hasNextWord) { $texts.Add($words[$wordIndex + 1]) }
+                if ($hasNextWord) { $inlineTexts.Add($words[$wordIndex + 1]) }
                 $wordIndex++
-            } elseif ($word -cmatch '^--message=(.*)$') {
-                $texts.Add($Matches[1])
-            } elseif ($word -cmatch '^-m(.+)$') {
-                $texts.Add($Matches[1])
+            } elseif ($word -cmatch '(?s)^--message=(.*)$') {
+                $inlineTexts.Add($Matches[1])
+            } elseif ($word -cmatch '(?s)^-[aeinopqsvz]*m(.+)$') {
+                $inlineTexts.Add($Matches[1])
             } elseif ($word -ceq '--trailer') {
-                if ($hasNextWord) { $texts.Add(($words[$wordIndex + 1] -replace '^([\w-]+)\s*=', '$1:')) }
+                if ($hasNextWord) { $inlineTexts.Add(($words[$wordIndex + 1] -replace '^([\w-]+)\s*=', '$1:')) }
                 $wordIndex++
             } elseif ($word -cmatch '^--trailer=(.*)$') {
-                $texts.Add(($Matches[1] -replace '^([\w-]+)\s*=', '$1:'))
+                $inlineTexts.Add(($Matches[1] -replace '^([\w-]+)\s*=', '$1:'))
             } elseif ($word -ceq '--file' -or $word -ceq '-F') {
                 if ($hasNextWord) {
                     $fileText = Read-CommitMessageFile -PathText $words[$wordIndex + 1] -GitDirectory $commitSegment.Directory -WorkingDirectory $WorkingDirectory
@@ -694,6 +778,11 @@ function Get-CommitMessageTexts {
     foreach ($hereStringMatch in [regex]::Matches($CommandText, '(?ms)@([''"])[ \t]*\r?\n(?<body>.*?)^\1@')) {
         $texts.Add($hereStringMatch.Groups['body'].Value)
     }
+    if (@($inlineTexts | Where-Object { $_.Contains('$') }).Count -gt 0) {
+        # The value of a variable starts after the quote of its assignment, so that place counts as a line start.
+        $texts.Add(($CommandText -replace '(?<![\w:$-])\$?[\w:]+\+?[ \t]*=[ \t]*\$?[''"]', "`n"))
+    }
+    $texts.AddRange($inlineTexts)
     return $texts.ToArray()
 }
 
@@ -741,25 +830,28 @@ function Resolve-LinkPath {
     return $null
 }
 
+function ConvertFrom-GitBashPath {
+    param([string]$PathText)
+
+    if ($PathText -match '^/([A-Za-z])(?:/|$)') { return $Matches[1].ToUpperInvariant() + ':\' + $PathText.Substring($Matches[0].Length) }
+    if ($PathText -match '^/tmp(?=/|$)') { return $env:TEMP + $PathText.Substring(4) }
+    return $PathText
+}
+
 function Resolve-GuardPath {
     param([string]$PathText, [string]$BaseDirectory, [bool]$IsBash)
 
     try {
         if ([string]::IsNullOrWhiteSpace($PathText) -or $PathText.StartsWith('~') -or $PathText -match '[$`]') { return $null }
         if ($IsBash) {
-            if ($PathText -match '[{}]' -or $PathText.EndsWith('\')) { return $null }
+            if ($PathText -match '[{}]|\\ ' -or $PathText.EndsWith('\')) { return $null }
             # Bash removes an unquoted backslash, so only a Windows absolute path keeps its parts.
             if ($PathText.Contains('\') -and ($PathText -notmatch '^([A-Za-z]:\\|\\\\)' -or $PathText -match '(^|[\\/])\.\.([\\/]|$)')) { return $null }
         }
         $pathValue = $PathText -replace '^\\\\\?\\(?=[A-Za-z]:\\)', ''
         if ($IsBash) {
-            if ($pathValue -match '^/([A-Za-z])(?:/|$)') {
-                $pathValue = $Matches[1].ToUpperInvariant() + ':\' + $pathValue.Substring($Matches[0].Length)
-            } elseif ($pathValue -match '^/tmp(?=/|$)') {
-                $pathValue = $env:TEMP + $pathValue.Substring(4)
-            } elseif ($pathValue.StartsWith('/')) {
-                return $null
-            }
+            $pathValue = ConvertFrom-GitBashPath -PathText $pathValue
+            if ($pathValue.StartsWith('/')) { return $null }
         }
         if ($pathValue -match '^[A-Za-z]:(?![\\/])|^\\\\[?.]\\|::|^[^/:]{2,}:') { return $null }
 
@@ -894,7 +986,7 @@ function Expand-BashText {
         })
 }
 
-function Get-DeleteSegments {
+function Expand-CaseSegments {
     param([object[]]$Segments)
 
     $isCaseCommand = @($Segments | Where-Object { $_.Words -ccontains 'case' }).Count -gt 0
@@ -922,7 +1014,7 @@ function Get-DeleteSegments {
 function Get-BashDeletes {
     param([object[]]$Segments, [int]$Depth = 0)
 
-    foreach ($segment in (Get-DeleteSegments -Segments $Segments)) {
+    foreach ($segment in (Expand-CaseSegments -Segments $Segments)) {
         $segmentWords = @($segment.Words)
         $words = @(Get-CommandWords -Words $segmentWords)
 
@@ -939,6 +1031,13 @@ function Get-BashDeletes {
         $unknownNames = @(
             if ($firstName -in 'for', 'select' -and $words.Count -gt 1) { $words[1] }
             if ($firstName -in 'read', 'mapfile', 'readarray') { $words | Select-Object -Skip 1 | Where-Object { $_ -match '^\w+$' } }
+            if ($firstName -eq 'printf') {
+                for ($wordIndex = 1; $wordIndex -lt $words.Count; $wordIndex++) {
+                    if ($words[$wordIndex] -cmatch '^-v(\w*)$') {
+                        if ($Matches[1]) { $Matches[1] } else { $words[$wordIndex + 1] }
+                    }
+                }
+            }
         )
         foreach ($unknownName in $unknownNames) { [pscustomobject]@{ Kind = 'set'; Name = $unknownName; Text = $null } }
 
@@ -1131,6 +1230,12 @@ function Get-PowerShellDeletes {
             $variables[(Get-VariableName -Node $node.Name)] = $null
         } elseif ($node -is [System.Management.Automation.Language.ForEachStatementAst]) {
             $variables[(Get-VariableName -Node $node.Variable)] = $null
+        } elseif ($node -is [System.Management.Automation.Language.CommandAst] -and (Get-CommandName $node.GetCommandName()) -in 'set-variable', 'sv', 'set', 'new-variable', 'nv') {
+            foreach ($element in ($node.CommandElements | Select-Object -Skip 1)) {
+                foreach ($nameNode in $element.FindAll({ param($candidate) $candidate -is [System.Management.Automation.Language.StringConstantExpressionAst] }, $true)) {
+                    $variables[$nameNode.Value] = $null
+                }
+            }
         } elseif ($node -is [System.Management.Automation.Language.AssignmentStatementAst]) {
             if ($node.Left -is [System.Management.Automation.Language.VariableExpressionAst] -and $node.Operator -eq 'Equals') {
                 $plainAssignments.Add($node)
@@ -1309,6 +1414,8 @@ try {
     $hasCommandSegments = $false
     $hasOpenQuote = $false
     $askReason = $null
+    $gitAskCommand = $null
+    $unsubstitutedSegments = $null
 
     foreach ($guardName in $candidateGuards) {
         if ($guardName -ne 'alias' -and -not $isCommandCall) { continue }
@@ -1322,18 +1429,36 @@ try {
                 continue
             }
             if (-not $hasCommandSegments) {
-                $commandSegments = ConvertTo-CommandSegments -CommandText (Remove-NonCommandText -CommandText $commandText -ToolName $toolName) -ToolName $toolName -HasOpenQuote ([ref]$hasOpenQuote)
+                $commandAstRoot = if ($toolName -eq 'PowerShell') { ConvertTo-ScriptAst -Text $commandText }
+                $commandSegments = @(if ($commandAstRoot) {
+                    Get-PowerShellSegments -ScriptAst $commandAstRoot
+                } else {
+                    ConvertTo-CommandSegments -CommandText (Remove-NonCommandText -CommandText $commandText -ToolName $toolName) -ToolName $toolName -HasOpenQuote ([ref]$hasOpenQuote)
+                })
                 $hasCommandSegments = $true
             }
-            if ($guardName -eq 'git') { Test-GitGuard -Segments $commandSegments }
-            if ($guardName -eq 'sed') { Test-SedGuard -Segments $commandSegments }
+            # The second reading can reach the hook timeout, so the first reading is judged before it.
+            if ($guardName -eq 'git') {
+                Test-GitGuard -Segments $commandSegments
+                $gitAskCommand = Find-GitAskCommand -Segments $commandSegments
+            }
             if ($guardName -eq 'attr') { Test-AttributionGuard -Segments $commandSegments }
+            if ($guardName -in 'git', 'attr' -and $null -eq $unsubstitutedSegments) {
+                $unsubstitutedSegments = @(Get-UnsubstitutedSegments -CommandText $commandText -ToolName $toolName)
+            }
+            if ($guardName -eq 'git') {
+                Test-GitGuard -Segments $unsubstitutedSegments
+                if (-not $gitAskCommand) { $gitAskCommand = Find-GitAskCommand -Segments $unsubstitutedSegments }
+            }
+            if ($guardName -eq 'sed') { Test-SedGuard -Segments $commandSegments }
+            if ($guardName -eq 'attr') { Test-AttributionGuard -Segments $unsubstitutedSegments }
             if ($guardName -eq 'delete') { $askReason = Test-DeleteGuard -Segments $commandSegments -HasOpenQuote $hasOpenQuote }
         } catch {
             Write-GuardLog 'ERROR' "$($_.Exception.GetType().FullName) at line $($_.InvocationInfo.ScriptLineNumber)"
         }
     }
     if ($askReason) { Write-GuardDecision -Decision 'ask' -Reason $askReason -LogWord 'delete' -LogRule 'delete' }
+    if ($gitAskCommand) { Write-GuardDecision -Decision 'ask' -Reason ($gitAskReason -f $gitAskCommand) -LogWord ('git {0}' -f $gitAskCommand) -LogRule 'git' }
 } catch {
     Write-GuardLog 'ERROR' "$($_.Exception.GetType().FullName) at line $($_.InvocationInfo.ScriptLineNumber)"
     exit 0

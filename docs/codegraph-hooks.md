@@ -4,7 +4,7 @@
   `statusMessage` "Initializing CodeGraph..."). It runs `codegraph init --yes <toplevel>` in each git
   repo that has no index. The first start in such a repo waits for the init. It does nothing in a repo
   that tracks `.codegraph` (any letter case), and also when `git ls-files` fails. The script kills
-  its own process tree after 570 s, below the hook timeout. After a success it prints "CodeGraph
+  the process tree of `codegraph init` after 570 s, below the hook timeout. After a success it prints "CodeGraph
   indexed <repo> in <N> s." It returns no `additionalContext`. After a failure or a timeout it prints "CodeGraph init failed in <repo>.
   The hook tries again after 24 h. See <log>." and writes
   `%USERPROFILE%\.claude\team-setup\codegraph-init-<hash>.failed`. It skips that repo for 24 h. A

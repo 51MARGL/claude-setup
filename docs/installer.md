@@ -10,7 +10,11 @@
     `STE.md` with no prompt. The allow entry `mcp__codegraph__codegraph_explore` lets the
     main session and each agent call CodeGraph with no prompt. The allow entry `mcp__playwright__browser_type`
     lets the browser check of `tester` type into a field with no prompt. The deny list holds the
-    other Playwright tools that run code or upload files. The main session reads the `orchestrate.md` path and the `team-rules` path again after a
+    other Playwright tools that run code or upload files. A trailing `:*` in a permission rule means a
+    space and `*`, so a rule that ends in a literal colon is written `:**`, such as
+    `PowerShell(Remove-Item HKLM:**)`. The only `git -C *` entries are for `git push`, because a `*`
+    after `-C` also matches a commit message. `tool-guard.ps1` checks the other `git -C` commands
+    (`docs\tool-guard.md`). The main session reads the `orchestrate.md` path and the `team-rules` path again after a
     compact. It loads the whole playbook with the Skill tool, and it reads single sections of the file. Claude Code reads with no approval only inside the working directory and the
     additional directories. The deny entries guard the usual command form. They are not a security
     boundary around the program.
@@ -53,10 +57,26 @@
   - `statusLine`: replaced.
   - The `SessionStart` hook of `update.ps1` runs at `startup` only. A `resume`, `clear`, or `compact`
     does not start an update.
-  - `install-state.json` holds no `settingsHash`.
-  - The installer writes `settings.json` after all plain files.
-  - A plain file is copied to `<target>.team-setup.tmp` first. Then `Move-Item -Force` moves it to the
-    target. After a failure, the installer deletes the `.tmp` file and throws.
+  - `install-state.json` holds no `settingsHash`. Its `installedCommit` is null when
+    `git status --porcelain` lists a change or an untracked file in `claude-home`, `mcp`, or
+    `install.ps1`, or when that command fails. `update.ps1` then installs again, so a copy of
+    uncommitted files does not stay.
+  - The installer writes `settings.json` after all plain files. It reads the file two times. The first
+    read is before the first copy: it stops the run when the file is not valid JSON. The second read is
+    directly before the write, because another session can change the file during the copy. The merge
+    and the output style plan use the second read. When the file held settings at the start of the run,
+    and it is missing or blank at the second read, the installer throws and does not write it. The
+    plain files are then already copied. A new run with a file that is still missing or blank writes
+    the team settings, as a first install does.
+  - When `settings.json` is a symbolic link, the installer writes to the target of the link. The test
+    of this case is skipped on an account that cannot create a symbolic link.
+  - A plain file is copied to `<target>.team-setup.tmp` first. Then `Move-FileOverTarget` moves it to
+    the target. After a failure, the installer deletes the `.tmp` file and throws.
+  - Each file move in `install.ps1` uses `Move-FileOverTarget`. It calls `[System.IO.File]::Move` with
+    overwrite, so a failed move keeps the target. `Move-Item -Force` deletes the target before the
+    move. The function clears a ReadOnly attribute on the target first, and sets it again when the
+    move fails. `update.ps1` calls `[System.IO.File]::Move` directly. A test fails when one of the two
+    scripts calls `Move-Item`.
 - **`mcp\servers.json`**: an entry has the type `stdio` or `http`. The installer adds it with
   `claude mcp add --scope user`. An entry with `alwaysLoad` is added with
   `claude mcp add-json --scope user`. The JSON argument gets `\"` escapes under Legacy mode, and
@@ -79,7 +99,7 @@
   to delete the entry from `.claude.json`. The write copies the file to
   `%USERPROFILE%\.claude.json.bak`, writes `.claude.json.team-setup.tmp`, and reads the file again. When the text
   changed, it merges once more, and it skips with a warning when the file changes a second time. Then
-  it runs `Move-Item -Force`. The output has LF line ends, no BOM, and the final newline of the old
+  it runs `Move-FileOverTarget`. The output has LF line ends, no BOM, and the final newline of the old
   file. An IO error warns in a saved-switches run and throws in a manual run. `-WhatIf` writes
   nothing. Known and accepted: the move replaces a symbolic link at `.claude.json` with a regular
   file, a ReadOnly attribute does not stop the write, and a running Claude Code process can write
@@ -118,6 +138,12 @@
     `/compact`. `suggest-compact.ps1` divides the used tokens by the window size. A snapshot that is
     too old for the used tokens still gives the window size.
   - `statusline.ps1` skips a UNC `cwd`, so it never touches a network path.
+  - `update.ps1` stops on an untracked file in `claude-home` or `mcp` that git does not ignore.
+  - `update.ps1` reads the output of its child processes as UTF-8. A saved-switches run of
+    `install.ps1` with redirected output writes UTF-8.
+  - `update.log` holds the incoming commits with their changed files (`git log --name-status
+    --diff-merges=first-parent`). `--diff-merges=first-parent` needs Git 2.31 or later (not
+    verified).
   - `update.ps1` waits 5 s after it kills a timed-out child process.
   - `Test-StepFitsInHookTime` in `update.ps1` guards the fetch, the merge, the install, the install
     retry, and `npm prefix -g`. A step runs only when its timeout plus `$processKillWaitSeconds` (10 s)

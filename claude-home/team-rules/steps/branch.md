@@ -29,9 +29,12 @@ user. Never stash, reset, or discard.
    | Search | the missing commit count is above 0 | switch to the latest default branch, or search this branch as it is |
 
    For an edit with an empty diff, say that the branch is probably merged. Recommend the new branch.
+   On a detached HEAD, an edit offers only a new branch: from the latest default branch
+   (recommended), or from the current HEAD.
 5. Send `git` with the answer. If git refuses, show the reason and ask the user.
    - New branch: the workflow "Start work on a work item". Give it the work-item number and title, or
-     a short task description. Tell it to keep the uncommitted changes, which the user saw.
+     a short task description. Tell it to keep the uncommitted changes, which the user saw. When the
+     branch starts from the current HEAD, tell it that.
    - Switch: the workflow "Switch to the latest default branch".
 6. In an `/orchestrate` chain, write the report and the answer into `state.md`.
 
@@ -45,5 +48,8 @@ Run it before the first implementer.
    branch check first. If a skip case applies, only send `git` with the workflow "Branch check".
 2. On a work branch, send no other agent. Print the branch name in the step block.
 3. On the default branch, send `git` to create a work branch, as in step 5 of the check.
+4. With no `origin`, the repository has no default branch from a server. On `master`, `main`, or a
+   detached HEAD, send `git` to create a work branch from the current HEAD. Tell it to keep the
+   uncommitted changes. Any other branch is a work branch.
 
 Why: a commit on the default branch cannot go into a pull request without extra history changes.

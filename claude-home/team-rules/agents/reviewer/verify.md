@@ -11,8 +11,9 @@ In VERIFY mode:
 - Judge each finding on its own merits by reading the real code. A finding is not right because someone reported it. It is
   not wrong because you did not find it.
 - Return a verdict for every finding that you got, also for the ones that you confirm. Refuted is a result, not a gap.
-- Add no new finding, unless it is directly next to a finding that you checked and is at least as severe. Mark it `New`.
-- When the prompt gives a fix diff and the blocking findings, confirm that each one is closed. Then check that the fix
+- Add no new finding, unless it is directly next to a finding that you checked and is at least as severe. The exception:
+  report each defect that the fix diff introduced, at each severity. Mark each added finding `New`.
+- When the prompt gives a fix diff and the fixed findings, confirm that each one is closed. Then check that the fix
   opened nothing new.
 - Use the "Output contract — VERIFY" at the end of this file.
 

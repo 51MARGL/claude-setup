@@ -20,8 +20,9 @@ succeeds.
 ## Commands
 
 There is no build. `tests\Test-Guards.ps1` tests the guard hook, the line-ending hook, three session
-and subagent hooks, the settings, and the upgrade of `install.ps1`. It has 196 cases, takes about 2
-minutes, and uses a test profile, not your own. To test the hooks of another folder, pass `-HooksRoot <folder>`. Use these checks:
+and subagent hooks, `notify.ps1`, `statusline.ps1`, `suggest-compact.ps1`, the settings,
+`install.ps1`, `update.ps1`, and static checks of the scripts and the rule files. It has 321 cases,
+takes about 3 minutes, and uses a test profile, not your own. To test the hooks of another folder, pass `-HooksRoot <folder>`. Use these checks:
 
 ```powershell
 # Parse a script
@@ -64,7 +65,7 @@ the installed copy. The next automatic update overwrites an edited installed fil
   Before a change to `mcp\servers.json` or `Install-CodeGraph`, read `docs\installer.md`.
 - **`hooks\codegraph-init.ps1`**: a synchronous `SessionStart` hook that runs `codegraph init` in each git repo that has no index. A `worktree` mode indexes a new worktree. It has no opt-out.
   Before a change to `codegraph-init.ps1`, read `docs\codegraph-hooks.md`.
-- **`hooks\tool-guard.ps1`**: a `PreToolUse` hook with 5 guards. 4 back up text rules and deny: the alias ban, the `git` agent commands, `sed -i`, and an AI attribution line in a commit message. The `delete` guard asks before a delete outside the allowed places. The hook never allows, fails open, and has no opt-out.
+- **`hooks\tool-guard.ps1`**: a `PreToolUse` hook with 5 guards. 4 back up text rules and deny: the alias ban, the `git` agent commands, `sed -i`, and an AI attribution line in a commit message. The `delete` guard asks before a delete outside the allowed places. The `git` guard also asks, for some commands after a global option such as `-C`. The hook never allows, fails open, and has no opt-out.
   Before a change to `tool-guard.ps1`, or to a `tool-guard.ps1` handler or a `sed` deny entry in `settings.json`, read `docs\tool-guard.md`.
 - **`hooks\line-endings.ps1`**: a synchronous `PostToolUse` hook (`Write`, timeout 30). It converts the line endings of the written file by `.editorconfig`, then by the git settings. It prints nothing, fails open, and has no opt-out.
   Before a change to `line-endings.ps1`, read `docs\line-endings.md`.
@@ -82,8 +83,9 @@ the installed copy. The next automatic update overwrites an edited installed fil
   `team-rules\shared\code-search.md` as `additionalContext`. When the file is missing or the read
   fails, it shows a `systemMessage` that the code-search rules did not load. It fails open.
 - **`STE.md`**: copied. It holds the full STE rules. The main session and each agent load it through
-  the import in `CLAUDE-TEAM.md`. The `devops`, `git`, `pr-reviewer`, `Explore`, and `explore-web`
-  agents have `omitClaudeMd: true`. Only `devops`, `git`, and `pr-reviewer` read `STE.md` themselves.
+  the import in `CLAUDE-TEAM.md`, except the `devops`, `git`, `pr-reviewer`, `Explore`, and
+  `explore-web` agents, which have `omitClaudeMd: true`. Only `devops`, `git`, and `pr-reviewer` read
+  `STE.md` themselves.
 - **`CLAUDE-MAIN.md`**: copied. It holds the rules for the main session only. The hook
   `hooks\main-session-rules.ps1` (a `SessionStart` hook) prints it as context. A subagent gets no
   copy, because the hook exits when `agent_id` is set. The hook runs at `startup|resume|clear|compact`.
@@ -164,7 +166,7 @@ Several files hold the same fact. When you change one, change the others in the 
    alone in its own call, as the last step, and a literal path in a delete command), and the Edit-only rule (edit a file with the Edit tool,
    never with an edit script, a PowerShell write, or a shell redirection). The alias ban, the delete
    rule, and the Edit-only rule are only in `claude-home\team-rules\shared\implementer-rules.md`
-   (section "Edit and delete"). The 7 agents
+   (section "Edit and delete"). That file permits a delete of a scratchpad file at any step. The 7 agents
    (`dotnet-developer`, `frontend-developer`, `powershell-developer`, `container-developer`,
    `markdown-developer`, `tester`, `docs-updater`) read it at a start step. The main session reads it
    before it creates, edits, or deletes a file (`CLAUDE-MAIN.md`, "Never write code yourself"). Do not
@@ -196,7 +198,10 @@ Several files hold the same fact. When you change one, change the others in the 
    `steps\fix-pass.md` (the fix pass), and `steps\final-suite.md` (the final suite
    run), `workflows\bugfix.md` (the `reproduce` scope) and `workflows\refactor.md` (the `baseline`
    scope) in the same `team-rules\` folder, the "Test-run scopes" section of `tester.md`, and
-   `README.md`. The system-wide impact
+   `README.md`. The `refactor` baseline records the counts and the name of each failed test, and each
+   test that passed at the baseline must still pass. Keep this rule the same in
+   `workflows\refactor.md`, `steps\fix-pass.md` ("After each fix pass"), the `baseline` scope of
+   `tester.md`, and `README.md`. The system-wide impact
    criteria are only in `steps\final-suite.md` ("The system-wide impact check"). `tester.md`
    and `README.md` point to it. Do not copy them. The full suite runs only for criterion (b) (a build
    or package file), also for the `refactor` baseline. The pipeline runs all tests on the pull
@@ -260,8 +265,8 @@ Several files hold the same fact. When you change one, change the others in the 
 20. **The plan sections**: the 7 top-level headings in the "Plan format" of `planner.md` and the split
     rule in "The plan-confirm stop" of `orchestrate.md`. `## Decisions` goes into no plan file: both
     files say that the main session reads it from the return of `planner`. The chunk headings under `## For the
-    implementer` and the file names `plan-implement.md` and `plan-implement-<n>.md` are the same in
-    both files.
+    implementer` and the file names `plan-summary.md`, `plan-implement.md`, and
+    `plan-implement-<n>.md` are the same in both files.
 21. **The compact gates and `findings.md`**: "Compact gates" of `orchestrate.md` holds the gate
     letters A to D and the no-ask rule. `claude-home\team-rules\orchestrator\compact-gates.md` holds "How to decide",
     "How to ask", and "After a compact". `orchestrator\after-compact.md` lists the files to read again.
@@ -271,7 +276,9 @@ Several files hold the same fact. When you change one, change the others in the 
     design agents is in `orchestrate.md`, `compact-gates.md`, and `orchestrator\decision-round.md`.
     Gate D comes after the final report, and after the commit when the chain has a change to commit.
     `orchestrate.md`, `orchestrator\final-report.md`, `orchestrator\after-compact.md`, and
-    `steps\docs-commit.md` keep the same order.
+    `steps\docs-commit.md` keep the same order. The moments of gate C are in `orchestrate.md`.
+    `orchestrator\findings.md` checks gate C at the same moments, also for a first round with only
+    blocking findings, which gets no question. That no-question rule is only in `findings.md`.
     `findings.md` is in `orchestrator\findings.md` ("Before you ask about findings"). `steps\fix-pass.md`
     ("After each fix pass"), `workflows\test.md` (gate C, gate D, and gate B after the re-test of a fix pass),
     and the "What /orchestrate does" text of `README.md` use them. `orchestrator\findings.md` holds the
@@ -321,17 +328,27 @@ Several files hold the same fact. When you change one, change the others in the 
     workflow names and the report items the same in both files. `CLAUDE-MAIN.md` ("Check the branch
     before new work") and Step 0 of `orchestrate.md` point to the rule. Do not copy it. `README.md`
     describes it for users. The check applies to each repository of a task, also before a search in another repository.
+    The rules for a repository with no `origin` and for a detached HEAD are in `branch.md`, `git.md`,
+    and `README.md`.
 31. **Links and code block tags**: the rule is only in rule 15 of
     `claude-home\output-styles\audhd.md`. `orchestrate.md`, `compact-gates.md`, `final-report.md`,
     `findings.md`, `workflows\design.md`, and `skills\strategic-compact\SKILL.md` point to it.
     `workflows\review.md` prints the `pr-reviewer` report in a `text` block. The compact blocks in
     `compact-gates.md` and `strategic-compact\SKILL.md` have no language tag on purpose, so that they
     have a color. Do not copy the rule.
+32. **The untracked-file sentence**: "Also run `git status --porcelain -uall`. Read each `??` file of
+    the task in full." is in `reviewer.md`, `docs-updater.md`, `orchestrate.md`,
+    `shared\implementer-rules.md`, `steps\final-suite.md`, and `workflows\review.md`.
+    `steps\index.md` says that "the diff" of the shared steps includes these files.
+    `tests\Test-Guards.ps1` checks the 6 copies.
+33. **The wait rules of `pr-reviewer`**: "Wait for each agent" in `pr-reviewer.md` follows the wait
+    rules of "Start Explore from a subagent" in `claude-home\team-rules\shared\code-search.md`. Why:
+    the `SubagentStart` hook does not print `code-search.md` for `pr-reviewer`.
 
 ## Writing rules for this repository
 
 - Write agent files, commands, `README.md`, and commit messages in ASD-STE100 style, as
-  `claude-home\STE.md` defines it. `STE.md` holds the full rules, because agents load it through the
+  `claude-home\STE.md` defines it. `STE.md` holds the full rules, because most agents load it through the
   import in `CLAUDE-TEAM.md` and do not get the output style. `claude-home\output-styles\audhd.md` holds a worked example
   for each rule ("CT rule N").
 - Keep CRLF line endings. `.gitattributes` sets `* text=auto eol=crlf`, so a checkout gives CRLF and

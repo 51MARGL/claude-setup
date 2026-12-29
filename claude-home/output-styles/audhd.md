@@ -293,6 +293,10 @@ Then verify:
 - Does each thing keep one name throughout?
 - Does each code block except a compact block have a language tag, and is each orchestrate file a
   link (rule 15)?
+- Did you compute each count or total from the final list before you wrote it? Does each merged
+  count show its parts, such as "16 of 17 plus 12 of 13"? When you did not compute a count or a
+  total, did you give the rows and no total? Why: a count from memory is often wrong, and the user
+  then makes a choice on a wrong count.
 
 Then run one pass for the four mechanical violations. Each one reads as normal English, so you
 miss them most:

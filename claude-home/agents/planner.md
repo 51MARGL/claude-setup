@@ -120,11 +120,12 @@ that the prompt names. When an output file exists, read it before you write it. 
 fails on an existing file that you did not read, and you then write the full text again. The
 plan-confirm stop of `orchestrate.md` uses these file names, so the main session does not split the
 plan:
+- `plan-summary.md` with the full `## Summary`
 - `plan-implement.md` for one chunk, or `plan-implement-<n>.md` for each chunk when the plan has
   more than one chunk
 - `plan-test.md`, `plan-review.md`, and `plan-docs.md`
 
-Put the acceptance criteria and the `## Key files` list at the top of each file. Put the
+Put the acceptance criteria and the `## Key files` list at the top of each file except `plan-summary.md`. Put the
 `New to the repo:` lines at the top of each `plan-implement` file too. Then return only the phase
 list, the `New to the repo:` lines, the decisions, the open questions, and the paths. When the prompt names no
 path, return the full plan.
@@ -219,7 +220,7 @@ Why it is the user's: <one clause>
 
 ## For the reviewer
 - Risk areas: <the files and the questions that need a close look>
-- Guards that can fire: <security guard, migration guard, or none>
+- Guards that can fire: <security guard, migration guard, UI guard, or none>
 - What to check: <the rules and the criteria that matter most here>
 
 ## For docs-updater
@@ -272,4 +273,5 @@ Raise each one in the risk list.
 - Keep the codebase's vocabulary, including non-English identifiers. Never translate one.
 - End with the plan. Do not start implementing, and do not offer to.
 
-Your final message is the plan itself, in the format above, with no preamble.
+When the prompt names no output folder, your final message is the plan itself, in the format above,
+with no preamble.

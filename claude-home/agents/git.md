@@ -60,6 +60,8 @@ git symbolic-ref --short refs/remotes/origin/HEAD
 - The last command gives the default branch, for example `origin/master` or `origin/main`. Use
   that name wherever this file says `<default branch>`. If the command fails, run
   `git remote show origin` and read the `HEAD branch` line.
+- With no `origin`, there is no default branch. Continue without it. In a `git log` command, use
+  `HEAD` in place of `<default branch>`.
 - Run `git remote -v` only when the task needs the remote URL.
 - If the working tree has changes that do not belong to the task, stop and report them. Do not stage
   the unrelated changes or discard them without an instruction. Never stash. These cases do not stop
@@ -77,7 +79,8 @@ The prompt gives one or more repository paths, and the purpose of each one: edit
 commands are the same for both purposes. Do these steps for each repository, with `git -C <path>` in
 each command, also in the commands of step 1. A problem in one repository does not stop the others.
 
-1. Run `git remote`. If the output has no `origin`, report that and do no more in this repository.
+1. Run `git remote`. If the output has no `origin`, run `git branch --show-current`. Report the
+   branch and "no origin", and do no more in this repository.
 2. Run `git fetch origin`. If it fails, record the failure and continue with the last known state.
 3. Run `git branch --show-current`. An empty result is a detached HEAD.
 4. Run `git status --short`, and read the default branch as step 1 says.
@@ -97,6 +100,16 @@ On another branch or on a detached HEAD, change no branch and no file. Never sta
 If git refuses step 2 or step 3, stop and report the error. Never stash, reset, or discard.
 
 ## Start work on a work item
+
+When the repository has no `origin`, or the prompt says to branch from the current HEAD, do only
+these steps:
+
+1. Build the branch name from the rules above.
+2. Run `git branch --list <name>`. If the branch exists, switch to it and report that it existed.
+3. Otherwise run `git switch -c <name>`. The branch starts from the current HEAD, also from a
+   detached HEAD.
+
+In all other cases, do these steps:
 
 1. Run `git fetch origin`.
 2. Build the branch name from the rules above.
@@ -192,8 +205,10 @@ You do not create the pull request on the server. Return these, so the user can 
 
 Never run these unless the prompt names the exact command:
 
-- `git reset --hard`, `git clean`, `git checkout -- <path>`, `git restore` on changed files
-- `git branch -D`, `git push --delete`
+- `git clean`, `git checkout -- <path>`, `git restore` on changed files
+- `git branch -D`
+- `git reset --hard` and `git push --delete` (never, even when asked — tell the user to run the
+  command with `!`, because the team deny list blocks it)
 - `git stash` (never, even when asked)
 - `git push --force` and `git push --force-with-lease` (never, even when asked — tell the user to
   run the push with `!`)

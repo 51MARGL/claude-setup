@@ -9,7 +9,8 @@ fails open, and has no opt-out.
 1. `.editorconfig` gives `crlf` or `lf`.
 2. When `.editorconfig` gives no value, the git settings give it.
 3. When step 1 or 2 gave a value, the safe ending applies to `.sh` (LF), `.cmd` (CRLF), and `.bat`
-   (CRLF). It replaces the value, unless an `.editorconfig` section names the type.
+   (CRLF). It replaces the value, unless the value came from an `.editorconfig` section that names
+   the type.
 
 With no value from step 1 or 2, the file does not change, also for `.sh`, `.cmd`, and `.bat`.
 
