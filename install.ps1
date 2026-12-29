@@ -289,8 +289,11 @@ try {
         if ($Team.Contains('permissions')) {
             if (-not $merged.Contains('permissions')) { $merged['permissions'] = [ordered]@{} }
             foreach ($listName in 'allow', 'deny', 'ask') {
-                if ($Team['permissions'].Contains($listName)) {
+                if (-not $Team['permissions'].Contains($listName)) { continue }
+                if ($listName -eq 'allow') {
                     $merged['permissions'][$listName] = Merge-UniqueList -Existing $merged['permissions'][$listName] -Team $Team['permissions'][$listName]
+                } else {
+                    $merged['permissions'][$listName] = $Team['permissions'][$listName]
                 }
             }
         }
@@ -579,7 +582,7 @@ try {
         $mergedSettings = Merge-Settings -Existing $existingSettings -Team $teamSettings
         if ($OutputStyle) { $mergedSettings['outputStyle'] = $OutputStyle }
         $mergedNormalized = $mergedSettings | ConvertTo-Json -Depth 100
-        if ($mergedNormalized -eq $existingNormalized) { return $existingText }
+        if ($mergedNormalized -ceq $existingNormalized) { return $existingText }
         return $mergedNormalized + "`n"
     }
 

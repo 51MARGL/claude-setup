@@ -19,9 +19,9 @@ succeeds.
 
 ## Commands
 
-There is no build. `tests\Test-Guards.ps1` tests the guard hook, three session and subagent hooks,
-the settings, and the upgrade of `install.ps1`. It has 54 cases, takes less than 60 s, and uses a
-test profile, not your own. To test the hooks of another folder, pass `-HooksRoot <folder>`. Use these checks:
+There is no build. `tests\Test-Guards.ps1` tests the guard hook, the line-ending hook, three session
+and subagent hooks, the settings, and the upgrade of `install.ps1`. It has 196 cases, takes about 2
+minutes, and uses a test profile, not your own. To test the hooks of another folder, pass `-HooksRoot <folder>`. Use these checks:
 
 ```powershell
 # Parse a script
@@ -58,14 +58,16 @@ the installed copy. The next automatic update overwrites an edited installed fil
   or a whole folder from `claude-home\`, the installer deletes the installed copy too. The installer
   throws when `claude-home\` holds no file. It skips a saved path that is empty, is rooted, or
   contains `..` or `:`, and prints a warning.
-- **`claude-home\settings.json`**: merged, not copied. The merge is additive. A team permission entry that you delete stays on every machine (no retire list). A top-level key reaches an existing install only when the user does not have it, and a changed or deleted value never reaches an existing install. A hook has the identity `command` + `args` + matcher group. In an existing team hook, the installer updates only `timeout`, `async`, `statusMessage`, and `if`. A retired hook goes in `$retiredTeamHooks` in `install.ps1`. `statusLine` is replaced.
+- **`claude-home\settings.json`**: merged, not copied. `permissions.allow` is additive: a team `allow` entry that you delete stays on every machine. `permissions.ask` and `permissions.deny` are replaced with the team lists at each run, so an entry that the user added is removed. A top-level key reaches an existing install only when the user does not have it, and a changed or deleted value never reaches an existing install. A hook has the identity `command` + `args` + matcher group. In an existing team hook, the installer updates only `timeout`, `async`, `statusMessage`, and `if`. A retired hook goes in `$retiredTeamHooks` in `install.ps1`. `statusLine` is replaced.
   Before a change to `install.ps1`, `update.ps1`, or `claude-home\settings.json`, read `docs\installer.md`.
 - **`mcp\servers.json`**: the installer adds an entry with `claude mcp add --scope user` (or `add-json` for `alwaysLoad`). It never changes an existing server, except the `alwaysLoad` upgrade. When `claude` is not on `PATH`, it writes `.claude.json` instead. `Install-CodeGraph` installs CodeGraph with npm, in a manual run of `install.ps1` and in `update.ps1`.
   Before a change to `mcp\servers.json` or `Install-CodeGraph`, read `docs\installer.md`.
 - **`hooks\codegraph-init.ps1`**: a synchronous `SessionStart` hook that runs `codegraph init` in each git repo that has no index. A `worktree` mode indexes a new worktree. It has no opt-out.
   Before a change to `codegraph-init.ps1`, read `docs\codegraph-hooks.md`.
-- **`hooks\tool-guard.ps1`**: a `PreToolUse` hook with 4 guards that back up text rules: the alias ban, the `git` agent commands, `sed -i`, and an AI attribution line in a commit message. It denies, never allows, fails open, and has no opt-out.
+- **`hooks\tool-guard.ps1`**: a `PreToolUse` hook with 5 guards. 4 back up text rules and deny: the alias ban, the `git` agent commands, `sed -i`, and an AI attribution line in a commit message. The `delete` guard asks before a delete outside the allowed places. The hook never allows, fails open, and has no opt-out.
   Before a change to `tool-guard.ps1`, or to a `tool-guard.ps1` handler or a `sed` deny entry in `settings.json`, read `docs\tool-guard.md`.
+- **`hooks\line-endings.ps1`**: a synchronous `PostToolUse` hook (`Write`, timeout 30). It converts the line endings of the written file by `.editorconfig`, then by the git settings. It prints nothing, fails open, and has no opt-out.
+  Before a change to `line-endings.ps1`, read `docs\line-endings.md`.
 - **Placeholders**: the installer replaces `{{CLAUDE_HOME}}` and `{{TEAM_SETUP_REPO}}` with real
   paths. Use them in every path in `settings.json`. The exception: a permission rule path uses `~/`
   (home-relative) and not a placeholder.
@@ -123,12 +125,12 @@ the installed copy. The next automatic update overwrites an edited installed fil
   named `rules\`, because Claude Code loads each `.md` file in `~/.claude/rules/` into every session.
 
 `update.ps1` names a file in its message when a new commit changes it (`$sensitivePaths`). The list
-has 73 paths in 3 groups:
+has 74 paths in 3 groups:
 
 1. The files that run code: `install.ps1`, `update.ps1`, `claude-home/hooks/main-session-rules.ps1`,
    `claude-home/hooks/notify.ps1`, `claude-home/hooks/codegraph-init.ps1`,
-   `claude-home/hooks/tool-guard.ps1`, `claude-home/hooks/subagent-rules.ps1`,
-   `claude-home/statusline.ps1`, and `claude-home/skills/strategic-compact/suggest-compact.ps1`.
+   `claude-home/hooks/tool-guard.ps1`, `claude-home/hooks/line-endings.ps1`,
+   `claude-home/hooks/subagent-rules.ps1`, `claude-home/statusline.ps1`, and `claude-home/skills/strategic-compact/suggest-compact.ps1`.
 2. The files that set permissions, hooks, tools, or the model: `claude-home/settings.json`,
    `mcp/servers.json`, and the 15 agent files `claude-home/agents/<name>.md`.
 3. The rules that the main session loads or follows: `claude-home/CLAUDE-TEAM.md`,
@@ -159,7 +161,7 @@ Several files hold the same fact. When you change one, change the others in the 
    ("Orchestrate multi-step work yourself"). `orchestrate.md` points to it. Do not copy it.
 4. **Rules from `MISTAKES.md`**: the PowerShell alias ban, the task-scope
    rule, and the delete rule (`git rm` for a tracked file, `Remove-Item` only for an untracked file,
-   alone in its own call, as the last step), and the Edit-only rule (edit a file with the Edit tool,
+   alone in its own call, as the last step, and a literal path in a delete command), and the Edit-only rule (edit a file with the Edit tool,
    never with an edit script, a PowerShell write, or a shell redirection). The alias ban, the delete
    rule, and the Edit-only rule are only in `claude-home\team-rules\shared\implementer-rules.md`
    (section "Edit and delete"). The 7 agents
@@ -294,8 +296,8 @@ Several files hold the same fact. When you change one, change the others in the 
     guard list and the browser check file types). Keep the lists the same.
 25. **On-demand files**: each trigger line names the exact path `~/.claude/team-rules/<folder>/<file>`. Each
     file in `claude-home\team-rules\` is in `$sensitivePaths`. The trigger is a numbered start step
-    or a condition at the step that uses it. The trigger lines for `docs\installer.md` and
-    `docs\codegraph-hooks.md` are in "How the installer treats each file" in this file. The
+    or a condition at the step that uses it. The trigger lines for the `docs\*.md` files are in
+    "How the installer treats each file" in this file. The
     exception is `shared\code-search.md`: the hook `subagent-rules.ps1` prints it, so an agent file
     has no start step for it. `explore.md` reads it only when its context does not have it.
 26. **The end line**: rule 13 of `claude-home\output-styles\audhd.md` holds the rule.
@@ -334,8 +336,9 @@ Several files hold the same fact. When you change one, change the others in the 
   for each rule ("CT rule N").
 - Keep CRLF line endings. `.gitattributes` sets `* text=auto eol=crlf`, so a checkout gives CRLF and
   the index holds LF. The repository has no `.editorconfig`. On Windows, `sed -i` in Git Bash
-  changes CRLF to LF, so use the Edit tool. The section "Line endings" of
-  `implementer-rules.md` covers a new file.
+  changes CRLF to LF, so use the Edit tool. The Write tool writes LF. The
+  installed hook `line-endings.ps1` then gives a new or overwritten file CRLF here, because of
+  `.gitattributes`. A `.sh` file gets LF.
 - An agent file starts with frontmatter: `name`, `description` (with the trigger words), `tools`,
   `model`, `effort`, and `experimental.cacheTtl`. The team default is `5m`, and all 15 agent files
   use it. Why: 15 of 3,059 measured gaps between subagent turns (0.5%) were over 5 minutes. A 1-hour
