@@ -30,6 +30,12 @@ Then print the link of `findings.md` (rule 15 of the output style) and the table
 the same rows. Then ask by `~/.claude/team-rules/shared/dialog.md`.
 After the answer is in `findings.md`, check gate C.
 
+The exception applies only to `feature`, `bugfix`, `test`, `refactor`, and `custom` with an
+implementer: when the first round has only blocking findings, ask nothing. Check gate C, then start
+the fix pass. Why: the chain must fix each blocking finding, so the user has no choice to make.
+`review` local mode prints no table, asks nothing, and starts no fix pass, as `workflows/review.md`
+says.
+
 A review round with no blocking finding gets a section too. Write it before the docs step, and then
 check gate C.
 

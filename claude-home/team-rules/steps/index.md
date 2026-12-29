@@ -20,6 +20,9 @@ step with the Read tool when the table says so.
 
 Read a step file once per compact. Read it again after a compact only when the next step needs it.
 
+In the shared steps, "the diff" includes each `??` file of the task. `git status --porcelain -uall`
+lists these files.
+
 The browser check step runs only when all three conditions are true:
 
 - The diff after the test step touches a file of one of these types, outside the test folders:

@@ -18,4 +18,6 @@ When the list names an implementer, add the five shared steps that the list does
   that order
 
 Mark each added step as `(added)` in the printed chain. The user can remove an added step at the
-plan-confirm stop. Do not wait for an answer before the first step.
+plan-confirm stop. With no `planner` in the list, the chain has no such stop. Then the user removes
+a step with a message before that step starts, such as "skip the docs step". Do not wait for an
+answer before the first step.

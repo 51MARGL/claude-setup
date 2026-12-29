@@ -36,15 +36,16 @@ After the install, restart Claude Code.
 
 Claude Code runs `update.ps1` when a session starts. The hook is not `async`. Claude Code shows the
 text "Checking for team Claude setup update and CodeGraph..." while the hook runs. The first reply of Claude waits
-for the hook. The wait is under 1 second when no check is due. The wait is up to about 2 to 3 minutes
-when the script fetches and installs. The fetch timeout is 30 seconds, the install timeout is 120
+for the hook. The wait is under 1 second when no check is due and `codegraph` is on `PATH`. The wait
+is up to about 2 to 3 minutes when the script fetches and installs. A CodeGraph install can also make
+the wait longer (see below). The fetch timeout is 30 seconds, the install timeout is 120
 seconds, and the hook timeout is 400 seconds.
 
 The script does this:
 
 1. It runs at most once every 60 minutes.
 2. It runs only when the clone is on `master`, has no uncommitted changes, and has no untracked
-   file in `claude-home`. It also needs a saved install state from a manual `install.ps1` run.
+   file in `claude-home` or `mcp`. It also needs a saved install state from a manual `install.ps1` run.
 3. It fetches `origin/master`. When the fetch fails or times out, the update stops with the
    `git-failed` message. A failed or timed-out `git rev-list` or `git rev-parse` stops it the same
    way. `install.ps1` does not run in these cases.
@@ -54,12 +55,14 @@ The script does this:
 6. It writes a log to `%USERPROFILE%\.claude\team-setup\update.log`.
 7. It shows the result message, for success or failure, in Claude Code. It does not give the message to Claude.
 
-The script writes only to `update.log` and shows no message when no check is due, or when no install
-state exists.
+When no check is due, the script does no git work. The CodeGraph check still runs at each session
+start. When `codegraph` is not installed and `-SkipMcp` is off, that check can run npm once per 24
+hours and show a message. When no install state exists, the script does no git work and no CodeGraph
+install. A due check then writes a warning to `update.log` and shows no message.
 
 When a check stops the update, the script shows the stop message once per 24 hours for each reason.
 The reasons are: the clone is not on `master`, the clone has uncommitted changes, the clone has
-untracked files in `claude-home`, a git command failed or timed out, the fast-forward failed, and
+untracked files in `claude-home` or `mcp`, a git command failed or timed out, the fast-forward failed, and
 `install.ps1` failed. The script records the last stop message in
 `%USERPROFILE%\.claude\team-setup\update-last-stop.json`. It deletes this file only when the update
 succeeds.
@@ -89,7 +92,9 @@ The script counts the check as due, and writes a WARN to `update.log`, when the 
 time (for example `10.02.2026`) or when the time is more than 5 minutes in the future.
 
 The installer saves the switches of your last manual run. The next automatic update uses them. To
-change them, run `install.ps1` again with the full set of switches that you want.
+change them, run `install.ps1` again with the full set of switches that you want. A manual run of
+`install.ps1` uses only the switches that you give. So after `-SkipAutoUpdate`, a plain
+`.\install.ps1` adds the update hook again.
 
 To stop the automatic updates, remove the `update.ps1` entry from `SessionStart` in
 `%USERPROFILE%\.claude\settings.json` by hand. Then run `install.ps1` again with `-SkipAutoUpdate`,
@@ -167,8 +172,12 @@ What `/orchestrate` does:
    waits for "go" or a change. The mark lists a pattern, a library, or an API that no file of the repo
    used before. It does not stop the work.
 6. It prints a step block after each step, and a findings table before a findings question. It
-   keeps `state.md`, `findings.md`, `design-note.md` (the note of `architect`), and the plan files
-   in the session scratchpad, in `orchestrate\`. `findings.md` holds one round for each review step or `VERIFY` run: the table, your answer, and a
+   keeps `state.md`, `findings.md`, `design-note.md` (the note of `architect`), `plan-summary.md`
+   (the summary of the plan, with its risks and estimate), and the other plan files in the session
+   scratchpad, in `orchestrate\`. At the start of a chain, it deletes the old files in that folder,
+   except `design-note.md` and a file that the task names. When the first review round has only
+   blocking findings, it prints the table, asks nothing, and starts the fix pass. `review` does not do
+   this. `findings.md` holds one round for each review step or `VERIFY` run: the table, your answer, and a
    status for each finding. It prints these files as links that open on Ctrl+click.
 7. It stops at a compact gate and prints a `/compact Keep: ...` line. Run that line yourself, then
    say "go". The gate block has a color, so that you do not miss it. The paths in the `/compact` line
@@ -215,7 +224,9 @@ The guards add a `Focus:` line to the `reviewer` handoff, based on the diff:
   authorization, data access, file paths, configuration, secrets, crypto, or an outbound call.
 - The migration guard adds `Focus: migration` when the diff contains a migration, a schema
   change, or SQL.
-- The UI guard adds `Focus: ui` when the diff touches a `.tsx`, `.jsx`, `.css`, `.scss`, `.sass`, `.less`, or `.html` file.
+- The UI guard adds `Focus: ui` when the diff touches a `.tsx`, `.jsx`, `.css`, `.scss`, `.sass`, `.less`, or `.html` file outside the test folders.
+
+For the guards and the shared steps, the diff includes each untracked file of the task.
 
 The implementer is `dotnet-developer`, `frontend-developer`, `powershell-developer`,
 `container-developer`, or `markdown-developer`, chosen by the files that the plan touches. The implementers do not write or
@@ -236,8 +247,9 @@ step, and the final suite run. It runs them when a test reads a changed Markdown
 
 Two more `tester` scopes exist. The reproduce scope in `bugfix` runs only the new test, and that
 test must fail. The baseline scope in `refactor` runs the covering tests, edits no file, and
-records the counts. It records full-suite counts only when criterion (b) of the impact check fires
-on the planned change.
+records the counts and the name of each failed test. It records a full-suite baseline only when
+criterion (b) of the impact check fires on the planned change. After the change, each test that
+passed at the baseline must still pass.
 
 The browser check step runs in `feature` and `bugfix` only. It runs when all three conditions are
 true:
@@ -262,12 +274,14 @@ also runs the checks in `shared/ui-ux.md` and reports a `UI checks` list. `teste
 
 Before a new task changes a file in a repository with an `origin`, Claude does a branch check. The
 `git` agent does the git work of the check. On the default branch, it fetches and fast-forwards. On
-another branch, Claude asks you to continue there or to create a new branch from the latest default branch. The check applies to each
+another branch, Claude asks you to continue there or to create a new branch from the latest default branch. On a detached HEAD, a change
+gets only a new branch, from the latest default branch or from the current HEAD. The check applies to each
 repository of the task. Before Claude searches another repository that is behind its default branch,
 also for a question or a review, it asks you to switch or to search the branch as it is.
 
-The `git` branch step creates a work branch only when you are on the default branch. The `git`
-commit step commits only when you asked for a commit. Otherwise it writes the commit message and
+The `git` branch step creates a work branch only when you are on the default branch. With no
+`origin`, it creates one from the current HEAD when you are on `master`, `main`, or a detached HEAD.
+The `git` commit step commits only when you asked for a commit. Otherwise it writes the commit message and
 the pull-request title into the final report, and commits nothing.
 
 Some tasks need no chain. Ask Claude directly. The list is in the section "Orchestrate multi-step
@@ -286,7 +300,19 @@ It starts a branch, stages and commits, updates a branch from the default branch
 manages worktrees. It also does the git work of the branch check, and it switches a repository to the
 latest default branch. It never stashes. When you have uncommitted changes on the default branch, it
 moves them to a new branch with `git switch -c`. It reads the default branch (for example `master` or `main`) from
-`origin/HEAD`.
+`origin/HEAD`. With no `origin`, a new branch starts from the current HEAD.
+
+A hook denies these git commands for every caller except the `git` agent:
+
+- `git commit`, `git reset`, and `git restore`.
+- `git checkout` with `--`, `.`, or `:/`.
+- `git rm` with `--cached`, `--force`, or `-f`.
+- `git branch` with `-m`, `-M`, or `--move`.
+- `git worktree add` with `-b` or `-B`.
+
+The same hook denies `git reset --hard` for every caller, also the `git` agent. After a global
+option, such as `-C`, it also asks you before `git clean`, `git rebase`, `git filter-branch`,
+`git checkout --`, and `git branch -D`. See [`docs\tool-guard.md`](docs/tool-guard.md).
 
 | Thing | Format |
 |---|---|
@@ -310,8 +336,9 @@ line to a commit message. A hook denies a commit with such a line from every cal
 `attribution` setting allows the line.
 
 The agent never creates the pull request on the server. It returns the title, the source branch, and
-the target branch, and you create the pull request. The agent never force-pushes. When a force push
-is needed, it tells you to run the command yourself with `!`.
+the target branch, and you create the pull request. The agent never force-pushes, never runs
+`git reset --hard`, and never deletes a remote branch. When one of these is needed, it tells you to
+run the command yourself with `!`.
 
 ## Mistakes log
 
@@ -338,7 +365,10 @@ team reviews it there, and each member gets it on the next automatic update.
    `permissions.ask` and `permissions.deny` lists with the team lists. An `ask` or `deny` entry that
    you added to `%USERPROFILE%\.claude\settings.json` is removed at each install and each automatic
    update. The installer makes no backup and prints no message about it. For a lasting team entry,
-   change `claude-home\settings.json` through a pull request.
+   change `claude-home\settings.json` through a pull request. When `settings.json` is a symbolic
+   link, the installer writes to the target of the link. When the file held settings at the start of
+   the run, and it is missing or empty before the write, the installer stops with an error and does not
+   write it.
 3. It merges the `env` block key by key. It adds only the keys that you do not have, and it keeps
    the values that you set.
 4. It writes your own profile path into the statusline path and into the hook paths that use
@@ -398,10 +428,10 @@ team reviews it there, and each member gets it on the next automatic update.
 |---|---|
 | `install.ps1` | The installer. It copies `claude-home\` to `%USERPROFILE%\.claude` and merges `settings.json`. See "First install". |
 | `update.ps1` | The automatic update. Claude Code runs it at session start. See "Automatic updates". |
-| `claude-home\CLAUDE-TEAM.md` | Team global instructions. The installer copies them to `%USERPROFILE%\.claude\CLAUDE-TEAM.md`. They include a pointer to the AuDHD output style, the import of `STE.md`, the work item effort rule, and the code style rules. Read them before you install them. |
-| `claude-home\STE.md` | The writing rules (ASD-STE100). `CLAUDE-TEAM.md` imports this file, so the main session and each agent load it. The `devops`, `git`, and `pr-reviewer` agents read this file themselves, because their files set `omitClaudeMd: true`. |
+| `claude-home\CLAUDE-TEAM.md` | Team global instructions. The installer copies them to `%USERPROFILE%\.claude\CLAUDE-TEAM.md`. They include a pointer to the AuDHD output style, the import of `STE.md`, the work item effort rule, and pointers to the `New to the repo:` rule and the code style rules. Read them before you install them. |
+| `claude-home\STE.md` | The writing rules (ASD-STE100). `CLAUDE-TEAM.md` imports this file, so the main session loads it, and so does each agent that loads `CLAUDE.md`. The `devops`, `git`, `pr-reviewer`, `Explore`, and `explore-web` agents set `omitClaudeMd: true`. Only `devops`, `git`, and `pr-reviewer` read this file themselves. |
 | `claude-home\CLAUDE-MAIN.md` | The agent rules and the mistake-log rules for the main session only. The hook `main-session-rules.ps1` prints this file at session start. A subagent does not get it. It tells the main session to send code questions and searches to `Explore`, and web research to `explore-web`. |
-| `claude-home\settings.json` | Permission allow, deny, and ask lists, the hooks, the statusline, the model, the effort level, the auto-compact window (`autoCompactWindow`, 1,000,000 tokens), and the setting that disables the claude.ai connectors. `CLAUDE_CODE_FORK_SUBAGENT` `0` stops the `agent_summary` calls. Every 30 s, Claude Code sends the full transcript of each background agent to the model. The call only gets a label for the agents panel. The setting also disables fork subagents, which the team does not use. The status line of a background agent in the agents panel stops updating. `disableWorkflows` turns the Workflow tool off. `skillOverrides` hides 6 claude.ai skills from Claude: `computer-use`, `deep-research`, `docs`, `google-workspace`, `import-memory`, and `morning`. You can still run each one with `/anthropic-skills:<name>`. The other claude.ai skills, such as `pdf` and `docx`, load on demand. To change this, set your own value for the key in `settings.json`. The installer adds each of the two keys only when you do not have it. |
+| `claude-home\settings.json` | Permission allow, deny, and ask lists, the hooks, the statusline, the default model (`opus[1m]`), the effort level, the auto-compact window (`autoCompactWindow`, 1,000,000 tokens), and the setting that disables the claude.ai connectors. `CLAUDE_CODE_FORK_SUBAGENT` `0` stops the `agent_summary` calls. Every 30 s, Claude Code sends the full transcript of each background agent to the model. The call only gets a label for the agents panel. The setting also disables fork subagents, which the team does not use. The status line of a background agent in the agents panel stops updating. `disableWorkflows` turns the Workflow tool off. `skillOverrides` hides 6 claude.ai skills from Claude: `computer-use`, `deep-research`, `docs`, `google-workspace`, `import-memory`, and `morning`. You can still run each one with `/anthropic-skills:<name>`. The other claude.ai skills, such as `pdf` and `docx`, load on demand. To change this, set your own value for the key in `settings.json`. The installer adds each of the two keys only when you do not have it. The deny list blocks a force push (also `--force-with-lease`, `+<ref>`, and `--mirror`), a remote branch delete, `git reset --hard`, `rm -rf /`, `sudo`, system and disk commands, a delete of `C:\Windows` or a registry drive, `dotnet ef database drop`, `sed -i`, `DROP` and `TRUNCATE` through `sqlcmd`, and 4 `playwright` tools. The ask list makes Claude Code ask before commands such as `git clean`, `git rebase`, `git branch -D`, a Docker remove or push, an Azure create, delete, deploy, or secret read, `npm publish`, a service stop or restart, and `Start-Process` with `RunAs`. |
 | `claude-home\agents\` | 15 agents: architect, planner, dotnet-developer, frontend-developer, powershell-developer, container-developer, markdown-developer, tester, reviewer, docs-updater, devops, pr-reviewer, git, Explore, explore-web. `architect` and `planner` always run on opus. `pr-reviewer` runs on sonnet. `reviewer` runs on sonnet, and `/orchestrate` raises it to opus by the "Reviewer model" rules in `team-rules\shared\review-guards.md`. A `VERIFY` run stays on sonnet, except for a security or a migration finding. The implementers, `tester`, and `docs-updater` run on sonnet. `devops` and `git` run on haiku. Each agent file sets `effort: medium`, except `git` and `devops` (`low`). `/orchestrate` passes `effort: low` for a small change. `Explore` runs on haiku too. It overrides the built-in `Explore` agent, so haiku is the default model of that agent. The caller passes `sonnet` to `Explore` only for a second run, when the `haiku` report missed a file or an answer that the caller needs. `explore-web` runs on haiku. It has only the tools `WebSearch` and `WebFetch`, and it answers web research questions. A caller can still pass another `model` value in the `Agent` call, and that value wins. `/orchestrate` raises `tester` to opus for concurrency tests, for published contracts, or when `tester` asks for it. `/orchestrate` sets the model of each agent that it calls. When you call any other agent yourself, name the model in your request. Each agent file sets `experimental.cacheTtl: 5m`. The field needs Claude Code v2.1.248 or later. `CLAUDE.md` gives the reason. |
 | `claude-home\commands\orchestrate.md` | The `/orchestrate` command. See the section above. |
 | `claude-home\team-rules\` | The rules files of `/orchestrate` and of the agents, in 5 groups. `workflows\` holds one file for each workflow. `steps\` holds `index.md` (the index of the steps that several workflows share) and the 6 step files that a workflow reads on demand. `/orchestrate` reads only the files of the chosen workflow. `orchestrator\` holds 7 rules files that `/orchestrate` reads on demand (`resolve-reference.md`, `findings.md`, `after-compact.md`, `compact-gates.md`, `decision-round.md`, `final-report.md`, and `effort.md`). `shared\` holds `code-search.md` (the rules for a code search), which the hook `subagent-rules.ps1` prints in a subagent and the main session reads before its own `codegraph_explore` call, `code-style.md` (the "Code style" rules), `new-to-repo.md` (the `New to the repo:` mark), `ui-ux.md`, which `architect` (UI design), `frontend-developer` (UI change), `reviewer` (UI focus), and `tester` (browser check) read on demand, and `implementer-rules.md`, which the 5 implementers, `tester`, and `docs-updater` read at a start step and the main session reads before it creates, edits, or deletes a file, and `review-guards.md` (the 3 guards and "Reviewer model"), which the main session reads before the review step and `pr-reviewer` reads at step 1, and `dialog.md` (the question dialog template), which the main session reads before each `AskUserQuestion` call. `agents\<name>\` holds 12 files that `reviewer`, `tester`, `planner`, `architect`, `dotnet-developer` (`integration.md` and `data.md`), and `devops` (`write.md`) read on demand. The folder is not under `commands\`, so it adds no slash command. |
@@ -411,12 +441,12 @@ team reviews it there, and each member gets it on the next automatic update.
 | `claude-home\hooks\main-session-rules.ps1` | The `SessionStart` hook that prints `CLAUDE-MAIN.md` as context in the main session. [`CLAUDE.md`](CLAUDE.md) describes it. |
 | `claude-home\hooks\subagent-rules.ps1` | The `SubagentStart` hook that prints `team-rules\shared\code-search.md` as context in a subagent, also in `Explore`. It skips 6 agent types. [`CLAUDE.md`](CLAUDE.md) describes it. |
 | `claude-home\hooks\notify.ps1` | The hook that shows a Windows toast when Claude needs you. See the next section. |
-| `claude-home\hooks\codegraph-init.ps1` | The `SessionStart` hook that creates the CodeGraph index of a git repo that has none. See [`docs\codegraph-hooks.md`](docs/codegraph-hooks.md). |
-| `claude-home\hooks\tool-guard.ps1` | The `PreToolUse` hook with 5 guards. 4 guards back up text rules and deny. The `delete` guard asks before a delete outside the project, the scratchpad, and `%TEMP%`, and for a path that it cannot resolve. A delete inside them gets no prompt from the team setup, and git cannot restore an untracked file. See [`docs\tool-guard.md`](docs/tool-guard.md). |
+| `claude-home\hooks\codegraph-init.ps1` | The `SessionStart` hook that creates the CodeGraph index of a git repo that has none. It writes a `.codegraph/` folder in such a repo, and it has no opt-out. It skips some folders, such as your home folder. See [`docs\codegraph-hooks.md`](docs/codegraph-hooks.md). |
+| `claude-home\hooks\tool-guard.ps1` | The `PreToolUse` hook with 5 guards. 4 guards back up text rules and deny. The git guard also asks before some git commands after a global option, such as `-C`. The `delete` guard asks before a delete outside the project, the scratchpad, `%TEMP%`, and the memory files of the project, and for a path that it cannot resolve. A delete inside them gets no prompt from the team setup, and git cannot restore an untracked file. Some paths still ask: the `.git` folder directly in the project folder, `%USERPROFILE%\.claude`, and `%TEMP%\claude`. The scratchpad and the memory files do not ask, although they are in the last two folders. See [`docs\tool-guard.md`](docs/tool-guard.md). |
 | `claude-home\hooks\line-endings.ps1` | The `PostToolUse` hook that converts the line endings of a file after each `Write` call, by `.editorconfig` and then by the git settings. See [`docs\line-endings.md`](docs/line-endings.md). |
 | `claude-home\statusline.ps1` | The statusline script. It shows the context as `ctx N%` (the percent of the full context window), the use of the 5-hour and 7-day limits as `5h ~N%` and `7d ~N%`, and, at the end of the line, the session tokens as `session <N> tok`. Next to the 5-hour percent, it shows the time until the 5-hour window resets, such as `5h ~37% 2h10m`, or `45m` below 1 hour. It shows no time when Claude Code sends no reset time, or when the reset time is past. The colour of the `ctx` part follows the percent of the auto-compact window. The session tokens are of the main session only, and most of them are cache reads. It also writes the context size of the session for the strategic-compact hooks. |
 | `docs\` | Repo-only notes for the installer, the CodeGraph hook, the tool guard, and the line-ending hook. The installer does not copy this folder. The repo `CLAUDE.md` points to each file. |
-| `tests\` | `Test-Guards.ps1`, the tests of the guard hook, the line-ending hook, three session and subagent hooks, the settings, and the upgrade of `install.ps1`. The installer does not copy this folder. The repo `CLAUDE.md` gives the command. |
+| `tests\` | `Test-Guards.ps1`, the tests of the guard hook, the line-ending hook, three session and subagent hooks, `notify.ps1`, `statusline.ps1`, `suggest-compact.ps1`, the settings, `install.ps1`, `update.ps1`, and static checks of the scripts and the rule files. It has 321 cases and takes about 3 minutes. The installer does not copy this folder. The repo `CLAUDE.md` gives the command. |
 | `mcp\servers.json` | User-scope MCP servers: `microsoft-learn` (http), `playwright` (stdio, `cmd /c npx -y @playwright/mcp@latest --headless --isolated --browser msedge --output-dir %TEMP%\playwright-mcp`), `context7` (http, no key), and `codegraph` (stdio, `cmd /c codegraph serve --mcp`, `alwaysLoad`). See "MCP servers". |
 
 ## MCP servers
@@ -488,8 +518,11 @@ Limits:
    build that ends is no problem. Claude then continues the session, and the next turn end shows
    the toast.
 
-To stop the toasts, delete the three `notify.ps1` entries from `%USERPROFILE%\.claude\settings.json`.
-You can also disable them in `/hooks`.
+To stop the toasts, turn off the notifications of "Windows PowerShell" in the Windows notification
+settings. The `/hooks` command only shows the hooks. Do not use `"disableAllHooks": true` to stop the
+toasts, because it also turns off the team guards and the automatic update. A delete of the three
+`notify.ps1` entries from `%USERPROFILE%\.claude\settings.json` does not last, because the next
+install adds them again.
 
 ## Requirements
 

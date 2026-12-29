@@ -10,6 +10,10 @@ param(
 
 $ErrorActionPreference = 'Stop'
 $PSNativeCommandUseErrorActionPreference = $false
+# update.ps1 reads the redirected output of this run as UTF-8.
+if ($PSCmdlet.ParameterSetName -eq 'Saved' -and [Console]::IsOutputRedirected) {
+    [Console]::OutputEncoding = [System.Text.UTF8Encoding]::new($false)
+}
 
 $sourceRoot = Join-Path $PSScriptRoot 'claude-home'
 $mcpConfigPath = Join-Path $PSScriptRoot 'mcp\servers.json'
@@ -82,6 +86,21 @@ function Write-NpxWarning {
         ($serverArguments.Count -ge 2 -and $serverArguments[0] -eq '/c' -and $serverArguments[1] -eq 'npx'))
     if ($usesNpx -and -not (Get-Command npx -ErrorAction SilentlyContinue)) {
         Write-Warning "The MCP server '$ServerName' needs Node.js 18 or later, and npx was not found on PATH. The server is added, but it does not start until Node.js is installed."
+    }
+}
+
+function Move-FileOverTarget {
+    param([string]$SourcePath, [string]$TargetPath)
+
+    # Move-Item -Force deletes the target before the move, so a failed move loses the target.
+    $targetItem = if (Test-Path -LiteralPath $TargetPath -PathType Leaf) { Get-Item -LiteralPath $TargetPath -Force }
+    $wasReadOnly = $targetItem -and $targetItem.IsReadOnly
+    if ($wasReadOnly) { $targetItem.IsReadOnly = $false }
+    try {
+        [System.IO.File]::Move($SourcePath, $TargetPath, $true)
+    } catch {
+        if ($wasReadOnly) { $targetItem.IsReadOnly = $true }
+        throw
     }
 }
 
@@ -210,6 +229,9 @@ try {
         if (-not (Get-Command git -ErrorAction SilentlyContinue)) { return $null }
         $commit = & git -C $PSScriptRoot rev-parse HEAD 2>$null
         if ($LASTEXITCODE -ne 0) { return $null }
+        # A null commit makes update.ps1 install again, so a copy of uncommitted files does not stay.
+        $changes = & git --no-optional-locks -C $PSScriptRoot status --porcelain -- claude-home mcp install.ps1 2>$null
+        if ($LASTEXITCODE -ne 0 -or $changes) { return $null }
         return ([string]$commit).Trim()
     }
 
@@ -393,7 +415,7 @@ try {
         New-Item -ItemType Directory -Path $stateRoot -Force | Out-Null
         $temporaryPath = $statePath + '.tmp'
         Set-Content -LiteralPath $temporaryPath -Value (($State | ConvertTo-Json -Depth 20) + "`n") -NoNewline -Encoding utf8NoBOM
-        Move-Item -LiteralPath $temporaryPath -Destination $statePath -Force
+        Move-FileOverTarget -SourcePath $temporaryPath -TargetPath $statePath
     }
 
     function Write-ClaudeConfigMcpServers {
@@ -440,7 +462,7 @@ try {
                     }
                 }
                 Copy-Item -LiteralPath $ConfigPath -Destination $backupPath -Force
-                Move-Item -LiteralPath $temporaryPath -Destination $ConfigPath -Force
+                Move-FileOverTarget -SourcePath $temporaryPath -TargetPath $ConfigPath
             } finally {
                 if (Test-Path -LiteralPath $temporaryPath) { Remove-Item -LiteralPath $temporaryPath -Force }
             }
@@ -465,11 +487,13 @@ try {
         param([string]$RelativePath, [string]$Content)
 
         $targetPath = Join-Path $targetRoot $RelativePath
-        if ($PSCmdlet.ShouldProcess($targetPath, 'Write file')) {
-            New-Item -ItemType Directory -Path (Split-Path -Parent $targetPath) -Force | Out-Null
-            $temporaryPath = $targetPath + '.tmp'
+        $linkTarget = if (Test-Path -LiteralPath $targetPath) { (Get-Item -LiteralPath $targetPath -Force).ResolveLinkTarget($true) }
+        $writePath = if ($linkTarget) { $linkTarget.FullName } else { $targetPath }
+        if ($PSCmdlet.ShouldProcess($writePath, 'Write file')) {
+            New-Item -ItemType Directory -Path (Split-Path -Parent $writePath) -Force | Out-Null
+            $temporaryPath = $writePath + '.tmp'
             Set-Content -LiteralPath $temporaryPath -Value $Content -NoNewline -Encoding utf8NoBOM
-            Move-Item -LiteralPath $temporaryPath -Destination $targetPath -Force
+            Move-FileOverTarget -SourcePath $temporaryPath -TargetPath $writePath
             Write-Host "Installed $RelativePath"
         }
     }
@@ -494,7 +518,7 @@ try {
         $temporaryPath = "$Path.$([guid]::NewGuid().ToString('N')).tmp"
         try {
             [System.IO.File]::WriteAllBytes($temporaryPath, $Bytes)
-            Move-Item -LiteralPath $temporaryPath -Destination $Path -Force
+            Move-FileOverTarget -SourcePath $temporaryPath -TargetPath $Path
         } finally {
             if (Test-Path -LiteralPath $temporaryPath) { Remove-Item -LiteralPath $temporaryPath -Force }
         }
@@ -553,7 +577,7 @@ try {
     }
 
     function Get-SettingsContent {
-        param([string]$SourcePath, [string]$TargetPath, [string]$OutputStyle)
+        param([string]$SourcePath, [string]$TargetPath, [string]$OutputStyle, [switch]$RequireContent)
 
         $teamSettingsText = (Get-Content -LiteralPath $SourcePath -Raw).Replace($placeholder, $targetRootForwardSlashes).Replace($repoPlaceholder, $repoRootForwardSlashes)
         $teamSettings = $teamSettingsText | ConvertFrom-Json -AsHashtable
@@ -565,6 +589,9 @@ try {
         if (Test-Path -LiteralPath $TargetPath) { $existingText = Get-Content -LiteralPath $TargetPath -Raw }
 
         if ([string]::IsNullOrWhiteSpace($existingText)) {
+            if ($RequireContent) {
+                throw "The settings file '$TargetPath' held settings at the start of this run, and it is now missing or empty. The installer did not write it. Close each other program that writes this file, such as a Claude Code session or an editor. Make sure that the file holds your settings. If you removed or emptied it on purpose, leave it as it is. Then run install.ps1 again."
+            }
             if ($SkipStatusLine -or $SkipAutoUpdate -or $OutputStyle) { return ($teamSettings | ConvertTo-Json -Depth 100) + "`n" }
             return $teamSettingsText
         }
@@ -661,7 +688,11 @@ try {
     $excludedFiles = @()
     if ($SkipStatusLine) { $excludedFiles += 'statusline.ps1' }
 
-    $settingsContent = Get-SettingsContent -SourcePath (Join-Path $sourceRoot 'settings.json') -TargetPath (Join-Path $targetRoot 'settings.json') -OutputStyle $outputStyleForSettingsJson
+    $userSettingsPath = Join-Path $targetRoot 'settings.json'
+    $settingsHadContent = (Test-Path -LiteralPath $userSettingsPath) -and -not [string]::IsNullOrWhiteSpace((Get-Content -LiteralPath $userSettingsPath -Raw))
+
+    # This call stops the run before the first copy when a settings file is not valid JSON.
+    $null = Get-SettingsContent -SourcePath (Join-Path $sourceRoot 'settings.json') -TargetPath (Join-Path $targetRoot 'settings.json') -OutputStyle $outputStyleForSettingsJson
 
     $mcpServers = $null
     if (-not $SkipMcp) {
@@ -698,7 +729,7 @@ try {
             $temporaryPath = $targetPath + '.team-setup.tmp'
             try {
                 Copy-Item -LiteralPath $sourceFile.FullName -Destination $temporaryPath -Force
-                Move-Item -LiteralPath $temporaryPath -Destination $targetPath -Force
+                Move-FileOverTarget -SourcePath $temporaryPath -TargetPath $targetPath
             } catch {
                 Remove-Item -LiteralPath $temporaryPath -Force -ErrorAction SilentlyContinue
                 throw
@@ -711,6 +742,13 @@ try {
     $settingsSourceFile = $sourceFiles | Where-Object { [System.IO.Path]::GetRelativePath($sourceRoot, $_.FullName) -eq 'settings.json' }
     if ($settingsSourceFile -and 'settings.json' -notin $excludedFiles) {
         $settingsTargetPath = Join-Path $targetRoot 'settings.json'
+        # Another session can change settings.json during the copy, so the merge reads it again here.
+        if (-not $SkipOutputStyle) {
+            $outputStylePlan = Get-OutputStylePlan
+            $outputStyleForSettingsJson = if ($outputStylePlan.Action -eq 'Set') { $outputStyleName } else { '' }
+        }
+        $removedHooks.Clear()
+        $settingsContent = Get-SettingsContent -SourcePath $settingsSourceFile.FullName -TargetPath $settingsTargetPath -OutputStyle $outputStyleForSettingsJson -RequireContent:$settingsHadContent
         if ((Test-Path -LiteralPath $settingsTargetPath) -and $settingsContent -ceq (Get-Content -LiteralPath $settingsTargetPath -Raw)) {
             Write-Host 'Unchanged settings.json'
         } else {

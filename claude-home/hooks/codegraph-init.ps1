@@ -241,14 +241,13 @@ try {
     $payload = $payloadText | ConvertFrom-Json
     if (-not $payload) { exit 0 }
     if (-not $isWorktreeMode -and -not [string]::IsNullOrEmpty([string]$payload.agent_id)) { exit 0 }
-    if ([string]::IsNullOrWhiteSpace([string]$payload.cwd)) { exit 0 }
+    if ([string]::IsNullOrWhiteSpace([string]$payload.cwd) -or [string]$payload.cwd -match $uncPathPattern) { exit 0 }
 
     $codeGraphCommand = Get-Command codegraph.cmd -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1
     $gitCommand = Get-Command git -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1
     if (-not $codeGraphCommand -or -not $gitCommand) { exit 0 }
 
     if ($isWorktreeMode) {
-        if ([string]$payload.cwd -match $uncPathPattern) { exit 0 }
         $gitDirectory = [string]$payload.cwd
         if ([string]$payload.tool_name -ne 'EnterWorktree') {
             $commandText = [string]$payload.tool_input.command

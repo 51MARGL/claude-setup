@@ -2,6 +2,7 @@
 
 `hooks\tool-guard.ps1` is a synchronous `PreToolUse` hook (timeout 30) with 5 guards. Each guard is a
 deterministic check. 4 guards back up a text rule and deny. The `delete` guard asks the user. The
+`git` guard also asks, for some commands after a global option such as `-C`. The
 script answers "deny" or "ask", or prints nothing. It never returns "allow", and it never changes the
 command. The reason text tells the agent what to do instead. The script has no opt-out.
 
@@ -13,8 +14,9 @@ gets the tag in the param `$Rule`. The tag is only for the log.
 
 A cheap text test on the input runs first for each guard. A call that no test matches exits before
 the JSON parse. The `git`, sed, attribution, and `delete` guards check only a `Bash` or `PowerShell`
-command. The first deny ends the run, so a call gets one deny. The script writes the ask of the
-`delete` guard after all guards ran, so a deny of another guard wins.
+command. The first deny ends the run, so a call gets one deny. The script writes an ask after all
+guards ran, so a deny of a guard wins. When the `delete` guard and the `git` guard both ask, the call
+gets the ask of the `delete` guard.
 
 ## Guards and log words
 
@@ -29,8 +31,18 @@ command. The first deny ends the run, so a call gets one deny. The script writes
 
 ## What each guard does
 
-- **Before the split** (the `git`, sed, and attribution guards, and the alias and `delete` guards for a
-  `Bash` call),
+- **The split into commands** (the `git`, sed, and attribution guards):
+  - `PowerShell` tool: the script parses the command, and each command node of the syntax tree gives
+    its own segments. So a command in a script block, in parentheses, or in `"$(...)"` is found. When
+    the parser reports an error, the script splits the whole text with its own tokenizer.
+  - `Bash` tool: the script splits the text with its own tokenizer. An escaped space and `\\` stay in
+    the word.
+- **The second reading** (the `git` and attribution guards). The tokenizer splits a command at an
+  unquoted `$(`. So `Get-UnsubstitutedSegments` reads the command again, with each unquoted `$(...)`
+  replaced by one word. Then a `git -C $(pwd)` command keeps its subcommand. The guard judges the
+  first reading before the second one, so the time of the second reading cannot lose a deny of the
+  first. The other guards do not use the second reading.
+- **Before the tokenizer reads a text** (also for the alias and `delete` guards on a `Bash` call),
   `Remove-NonCommandText` removes the text that is not a command:
   - A comment. In PowerShell, `#` also starts a comment directly after `{`, `}`, or `)`. An escaped
     space before `#` starts none.
@@ -64,22 +76,34 @@ command. The first deny ends the run, so a call gets one deny. The script writes
   - `git worktree add` with `-b` or `-B`.
   - The guard finds the git command at each segment start, also after `-C <path>`, `-c <k=v>`, an
     assignment, a shell keyword, `(`, `{`, or the head of a Bash function (`name(){`,
-    `function name`). It reads the segments with its own tokenizer.
-  - It also finds a `git` command after a wrapper (the same list as for the sed guard) and in the text
-    of `bash -c` and `sh -c`, to depth 2. The attribution guard uses the same search.
+    `function name`), and in a `case` branch.
+  - It also finds a `git` command after a wrapper (the same list as for the sed guard), in the text
+    of `bash -c` and `sh -c`, and after `cmd /c` or `cmd /k` (also `//c` and `//k`), to depth 2. The
+    attribution guard uses the same search.
+    - It reads `cmd` only when each word between `cmd` and `/c` or `/k` starts with `/`.
     - After `find`, it looks for the command only after `-exec`, `-execdir`, `-ok`, or `-okdir`.
     - It stops at a program that takes text arguments (`$textArgumentCommandNames`), such as `grep`
       or `echo`.
   - A second rule holds for every caller, also the `git` agent: `git worktree add -b` from a remote
     ref (`origin/`, `remotes/`, `refs/remotes/`) needs `--no-track`. Why: a branch made from a remote ref
     tracks it, and a plain `git push` then targets the default branch.
+  - A third rule holds for every caller, also the `git` agent: it denies `git reset --hard`, with or
+    with no global option, and with `--hard` at any position after `reset`. Why: the command discards
+    changes with no way back.
+  - A fourth rule holds for every caller, also the `git` agent, when a global option such as `-C`,
+    `-c`, or `--no-pager` comes before the subcommand:
+    - It asks before `git clean`, `git rebase`, `git filter-branch`, `git checkout` with `--`, and
+      `git branch` with `-D`. A deny of another rule wins, so a caller other than the `git` agent gets
+      a deny for `git checkout --`.
+    - A command with no global option stays with the `permissions` entries of `settings.json`. Why:
+      those entries do not match after `-C`, and a `git -C *` entry also matches a commit message.
   - The deny reason tells the agent to send the command to the `git` agent, or to tell the user to
     type it with `!`.
 - **sed** (the Edit-only rule of `implementer-rules.md`). It denies `sed -i` and `sed --in-place`
   (also `-i.bak`, `-ni`, `--in-place=.bak`). Why: `sed -i` in Git Bash on Windows changes CRLF to LF.
   - The guard checks every word position of a segment for `sed`, also after a wrapper (`xargs`,
     `find`, `sudo`, `env`, `nice`, `nohup`, `command`, `time`, `timeout`, `exec`, `busybox`, `parallel`,
-    `winpty`, `setsid`, `stdbuf`, `doas`, `wsl`).
+    `winpty`, `setsid`, `stdbuf`, `doas`, `wsl`), and in a `case` branch.
   - It re-splits the text of `bash -c` and `sh -c` and checks it again, to depth 2.
   - It skips the value of an option that takes one (`-e`, `-f`, `-l`, `--expression`, `--file`,
     `--line-length`), so `sed -e -i` is allowed.
@@ -90,12 +114,17 @@ command. The first deny ends the run, so a call gets one deny. The script writes
   message has an AI attribution line. Why a hook: the installer adds a top-level key such as
   `attribution` only when the user does not have it, so the setting does not reach a user with an
   own value (`docs\installer.md`).
-  - Message sources: `-m`, `--message`, `-mTEXT`, `--message=TEXT`; `-F`, `--file`, `-FPATH`,
-    `--file=PATH` (a relative path starts at `git -C <dir>`, else at `cwd`); `--trailer TEXT` and
+  - Message sources: `-m`, `--message`, `-mTEXT`, `--message=TEXT`, also a message attached to
+    joined flags such as `-am"TEXT"`; `-F`, `--file`, `-FPATH`,
+    `--file=PATH` (a relative path starts at `git -C <dir>`, else at `cwd`; in the `Bash` tool, the
+    guard converts `/c/...`, `/tmp/...`, and an escaped space); `--trailer TEXT` and
     `--trailer=TEXT`, with `:` or `=` after the key; a heredoc body; a PowerShell here-string body.
     The guard reads the heredoc and here-string bodies from the raw command text. A `-F` file over
     1 MB, a missing file, an unreadable file, and `-` (stdin) are skipped, so the guard fails open for
     them. The guard reads each `commit` segment.
+  - When an inline message holds `$`, the guard also checks the raw command text. There, the text
+    after the quote of an assignment counts as a line start. So `m="Co-Authored-By: ..."` followed by
+    `git commit -m "$m"` is denied.
   - The text `\n` and the backtick-`n` count as a line break.
   - Patterns, each with case ignored:
     - A line that starts with `Co-Authored-By:`, for any author. A human trailer is denied too.
@@ -122,7 +151,7 @@ target.
 
 | Zone | Silent target | Source of the folder |
 |---|---|---|
-| Project | Strictly inside the folder. Not `.git` or a path in it, also not through a wildcard that matches `.git` (one exception is in the accepted gaps). | `cwd` of the hook input. When `cwd` is inside `CLAUDE_PROJECT_DIR`, and not in its `.claude\worktrees\`, the folder is `CLAUDE_PROJECT_DIR`. |
+| Project | Strictly inside the folder. Not the `.git` directly in the folder or a path in it, also not through a wildcard that matches `.git` (the exceptions are in the accepted gaps). | `cwd` of the hook input. When `cwd` is inside `CLAUDE_PROJECT_DIR`, and not in its `.claude\worktrees\`, the folder is `CLAUDE_PROJECT_DIR`. |
 | Scratchpad | Strictly inside the folder. | `scratchpad_dir` of the hook input. |
 | Temp | Strictly inside the folder. The first part below it is not a wildcard and not `claude`. | `%TEMP%` |
 | Memory | One `.md` file directly in the memory folder of the project, with no wildcard. Not `MEMORY.md`. | `transcript_path` of the hook input gives the project folder in `%USERPROFILE%\.claude\projects`. |
@@ -146,10 +175,12 @@ memory zones still apply there.
   - Predefined in PowerShell: `$env:TEMP`, `$env:TMP`, `$env:USERPROFILE`, `$HOME`, and `$PWD`.
   - Bash: an assignment of one literal value. A value with whitespace is unknown.
   - PowerShell: a `=` assignment of a literal, a list of literals, or `Join-Path` of literals.
-  - A loop variable, a parameter, `read`, `+=`, and two different values make the variable unknown.
+  - A loop variable, a parameter, `read`, `printf -v`, `+=`, and two different values make the
+    variable unknown. In PowerShell, so does a name in the arguments of `Set-Variable` or
+    `New-Variable` (also `sv`, `set`, `nv`).
 - **Bash path forms.** `/c/x` is `C:\x`, and `/tmp` is `%TEMP%`. Each other path that starts with `/`
   asks. A path with a backslash asks, unless it starts with `X:\` or `\\` and has no `..` part. A brace
-  asks.
+  or an escaped space asks.
 - **Other forms that ask.** A path that starts with `~`, a value with an unresolved `$` or a backtick,
   a drive-relative path (`C:x`), a provider path such as `HKLM:`, and `..` after a wildcard.
 
@@ -176,6 +207,10 @@ memory zones still apply there.
 
 - `permissions.deny` holds the 4 `sed` entries above. At each run, the installer replaces the `deny`
   and `ask` lists of an install with the team lists (`docs\installer.md`).
+- The team `deny` list holds `git reset --hard`, and the team `ask` list holds `git clean`,
+  `git rebase`, `git checkout --`, `git branch -D`, and `git filter-branch`, each with no `git -C`
+  form. The `git` guard covers the forms with a global option. Its `git reset --hard` deny also covers
+  the forms with `--hard` after another word.
 - The team `ask` list has no entry for `rm`, `rmdir`, `Remove-Item`, or its aliases, because the
   `delete` guard replaces such entries.
 - The hook handlers are in the `Bash|PowerShell` and `Write|Edit` matcher groups of `PreToolUse`
@@ -186,8 +221,9 @@ memory zones still apply there.
 - The log is `%USERPROFILE%\.claude\team-setup\tool-guard.log` (1 MB rotation to `tool-guard.log.1`).
   A deny line is `<UTC time> [INFO] Denied <tool> for agent type "<type>": <word> (rule <name>)`. The
   name is the tag, or with no tag the guard name (`alias`, `git`, `sed`, or `attr`). An ask line is
-  `<UTC time> [INFO] Asked for <tool> for agent type "<type>": delete (rule delete)`. A line holds no
-  command text. An error line is `[ERROR] <exception type> at line <N>`.
+  `<UTC time> [INFO] Asked for <tool> for agent type "<type>": delete (rule delete)`, or
+  `...: git <command> (rule git)`, where `<command>` is `clean`, `rebase`, `filter-branch`,
+  `checkout --`, or `branch -D`. A line holds no command text. An error line is `[ERROR] <exception type> at line <N>`.
 - It fails open: an error, an empty input, a payload that is not JSON, or a parse failure lets the
   call run. An error in one guard does not stop the other guards. A failed log write is ignored.
 - When the `delete` guard fails open, only the auto mode check and the own delete checks of Claude
@@ -223,6 +259,10 @@ Accepted needless prompts of the `delete` guard:
 - A delete inside `pwsh -c`.
 - `cd sub && rm ../x`, because `../x` from `cwd` is outside the project.
 
+Accepted needless prompts of the `git` guard: a harmless form after a global option, such as
+`git -c core.editor=true rebase --continue`, `git -C x rebase --abort`, and
+`git --no-pager clean -n`.
+
 A session that starts in `%USERPROFILE%` has the whole profile as its project zone, except the
 protected roots.
 
@@ -241,6 +281,11 @@ Accepted gaps of the `delete` guard (no prompt):
 - A link or a junction that a wildcard matches, such as `rm -f li*/x.txt`.
 - An option that `Test-IsToolSubcommand` does not list, with a value named `git` or `docker`, such as
   `wsl --cd git rm x`.
+- A `.git` below a subfolder of the project, such as `rm -rf sub/.git`. Only the `.git` directly in
+  the project folder is protected. This gap is accepted by decision. In a session that starts in a
+  folder of many repositories, a delete of the history of one of them gets no prompt.
+- `builtin printf -v`, `builtin read`, and `Set-Variable` with the name in a variable. The guard can
+  keep the old value of the variable.
 
 The `delete` guard reads each part of a path on disk to find links. For a network path such as
 `\\host\share\x`, it contacts the host before the user answers. Windows can then send the NTLM
@@ -252,6 +297,28 @@ Accepted gaps of the other guards (the guard allows the call):
 - `pwsh -EncodedCommand` and `-CommandWithArgs` are not read.
 - A heredoc that another program runs, such as `ssh host <<EOF`. The cleaner removes the body.
 - A wrapper argument that is a path that ends in `git`, such as `env -C /d/git git commit`.
+- A wrapper argument that ends in `cmd` before a real `cmd` with one quoted command, such as
+  `env PATH=/c/cmd cmd //c "git commit -m x"`.
+- A git command in `"$(...)"` or in backticks in the `Bash` tool, such as
+  `echo "$(git commit -m x)"`.
+- `cmd /c"git commit"` with no space, and `cmd` with a word that does not start with `/` before `/c`.
+  The sed guard does not read `cmd /c`.
+- A `git -C` folder that is a PowerShell expression with no command in it, such as
+  `git -C ($repo + '\x') commit` or `git -C @($repo) reset --hard`.
+- A `git -C` folder from backticks with spaces in the `Bash` tool, such as
+  ``git -C `git rev-parse --show-toplevel` reset --hard``.
+- `git $(echo -C .) clean -fdx`, where a substitution gives the global option.
+- More than 10 levels of nested `$(...)`. The second reading handles only the 10 innermost levels
+  (`$maxSubstitutionLevels`).
+- Two heredocs with the same marker around a `git -C $(...)` command, when a shell reads the second
+  one. Also an escaped quote directly before `#`, then `git -C $(...)` on the same line, such as
+  `echo Issue \'#12\' ; git -C $(pwd) commit -m x`.
+- A global option that takes its value as a separate word and that the guard does not list, such as
+  `git --attr-source HEAD reset --hard`.
+- `git -C x branch --delete --force` gets no prompt.
+- The attribution guard does not read a variable that an earlier call set, a value from a file or a
+  command, text that a pipe sends to `git commit -F -`, or a PowerShell expression such as
+  `-m ('a' + 'b')` or `-m ($msg + '...')`.
 - A second `find` clause after `\;`.
 - The alias guard does not read the text in `| timeout 5 pwsh -c -`, or the text after a `pwsh` switch
   that it does not know.

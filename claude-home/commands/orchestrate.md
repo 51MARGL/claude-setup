@@ -24,8 +24,9 @@ the code yourself. Each step is one agent invocation.
    says so. If the read fails, stop and say so.
 6. Print the chosen workflow and the reason in one clause. Then print the chain from the workflow
    file as a numbered list, with the model of each step.
-7. Create the file `<scratchpad>\orchestrate\state.md` with the Write tool. Use the scratchpad path
-   from the session environment. Overwrite an old file. Put these items in it: the workflow,
+7. Create the file `<scratchpad>\orchestrate\state.md` with the Write tool. First delete each old file in that
+   session scratchpad folder by its literal path, except `design-note.md` and a file that the task names. Put
+   these items in `state.md`: the workflow,
    whether it uses `steps/index.md`, the chain, the step as "0 of N", the next gate with its reread
    list (read `~/.claude/team-rules/orchestrator/after-compact.md`), the task, and the work item or "none".
 8. Start immediately. Do not ask for permission to begin. In `custom`, show the chain and ask only
@@ -86,8 +87,7 @@ the small-change test and the rules for the `effort` parameter.
 
 ## Workflows
 
-Each workflow has its own file in `~/.claude/team-rules/workflows/`. Step 0 reads the file of the chosen
-workflow. It reads `steps/index.md` only when this table says so.
+The files are in `~/.claude/team-rules/workflows/`. Step 0 reads one.
 
 | Workflow | File | Read `steps/index.md` |
 |---|---|---|
@@ -103,7 +103,7 @@ workflow. It reads `steps/index.md` only when this table says so.
 
 A guard adds a `Focus:` line to the `reviewer` handoff. Decide each guard from the diff after the
 test step, not from the plan. Why: the plan can miss a SQL file or a configuration change that the
-implementer added.
+implementer added. Also run `git status --porcelain -uall`. Read each `??` file of the task in full.
 
 The 3 guards are in `~/.claude/team-rules/shared/review-guards.md`.
 
@@ -193,8 +193,8 @@ Why: `notify.ps1` matches this line and shows no "Claude: done" toast.
 
 ## Before you ask about findings
 
-Before the first findings table, read `~/.claude/team-rules/orchestrator/findings.md` and follow it. It
-holds the rules for `findings.md`. After the answer of the user is in `findings.md`, check gate C.
+Before the first findings table, read `~/.claude/team-rules/orchestrator/findings.md` and follow it.
+After the answer of the user is in `findings.md`, check gate C.
 
 ## The decision round
 
@@ -213,6 +213,7 @@ The stop comes after `planner` in `feature`, `bugfix`, and `refactor`. In `custo
 
 1. Check that `planner` wrote these files in `<scratchpad>\orchestrate\`. When `planner` returned
    the full plan, split it by its headings into the same files:
+   - `plan-summary.md` from `## Summary`
    - `plan-implement.md` from `## For the implementer`, or `plan-implement-<n>.md` from each
      `### Chunk <n>` when the plan has more than one chunk
    - `plan-test.md` from `## For tester`
@@ -220,14 +221,14 @@ The stop comes after `planner` in `feature`, `bugfix`, and `refactor`. In `custo
    - `plan-docs.md` from `## For docs-updater`
 
    `## Decisions` goes into no plan file. Read it from the return of `planner` for step 3.
-2. In a file that you wrote, add the acceptance criteria from `## Summary` and the `## Key files`
-   list. Skip a file when its section says none. Add the `New to the repo:` lines to each plan-implement file.
+2. In each file that you wrote, except `plan-summary.md`, add the acceptance criteria from
+   `## Summary` and the `## Key files` list. Skip a file when its section says none. Add the `New to the repo:` lines to each plan-implement file.
 3. Run round 2 of the decision round for the decisions of `planner`. When an answer runs `planner`
    again, go back to step 1.
 4. Write the plan file paths and the decisions into `state.md`.
 5. Print the links of the plan files and `state.md` (rule 15 of the output style).
-   Then print the plan from the plan files, the phase list of `planner`, and its `New to the repo:`
-   lines. When `orchestrator/compact-gates.md` says to ask, print the three compact lines too.
+   Then print the plan from the plan files, `plan-summary.md` first, the phase list of `planner`,
+   and its `New to the repo:` lines. When `orchestrator/compact-gates.md` says to ask, print the three compact lines too.
 6. Stop. End the message with `Next: say "go" to start step <n>, or tell me a change.` When a gate
    block prints, the gate block replaces this line.
 7. On a change that adds no file and no phase, edit the plan files yourself. Then do steps 4 to 6
@@ -236,9 +237,9 @@ The stop comes after `planner` in `feature`, `bugfix`, and `refactor`. In `custo
 
 ## Compact gates
 
-Only the user can run `/compact`. No agent can run it. This section holds the gates and the no-ask rule.
+Only the user can run `/compact`. This section holds the gates and the no-ask rule.
 `orchestrator/compact-gates.md` holds "How to decide", "How to ask", and "After a compact". `CLAUDE-MAIN.md` and
-the `strategic-compact` skill point here. Check for a compact gate after each step.
+the `strategic-compact` skill point here.
 
 ### The four gates
 
@@ -256,8 +257,8 @@ In time order:
    after the browser check step when that step runs. Gate B comes before the next review step or
    `VERIFY` run. The next agent reads the plan file or the diff from disk.
 3. **Gate C — the findings are written.** At each findings question, after the round is in
-   `findings.md`. Also after a review step or a `VERIFY` run with no blocking finding, before the
-   docs step. The fix pass reads `findings.md`, not the context.
+   `findings.md`. Also after a first round with only blocking findings (no question). Also after a
+   review or `VERIFY` run with no blocking finding, before the docs step.
 4. **Gate D — the task is done.** Always after the final report prints. When the chain has a
    change to commit, only after the commit too. See `orchestrator/final-report.md`. The next task
    does not need this context. In `review` pull-request mode, no gate applies.
@@ -303,7 +304,7 @@ The decision round is not a stop.
 
 ## Final report
 
-Read `~/.claude/team-rules/orchestrator/final-report.md` before the final report. It holds the format.
+Read `~/.claude/team-rules/orchestrator/final-report.md` before the final report.
 
 ## Rules
 

@@ -2,7 +2,8 @@
 
 These rules hold for each agent or session that creates, edits, or deletes a file.
 
-A file in the scratchpad directory needs no line-ending step and no self-check.
+A file in the scratchpad directory needs no line-ending step and no self-check. You can delete it
+at any step.
 
 ## Edit and delete
 
@@ -76,7 +77,9 @@ decision, and list each sibling file that you changed.
 
 ## Self-check before you report
 
-Read your own `git diff` once. Skip an item that does not apply to your change.
+Read your own `git diff` once.
+Also run `git status --porcelain -uall`. Read each `??` file of the task in full.
+Skip an item that does not apply to your change.
 Then check each item that applies. Fix what you find.
 
 1. The change follows the sibling pattern.

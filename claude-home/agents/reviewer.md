@@ -58,6 +58,7 @@ source, say so. Each one changes how confidently the reader must take your findi
 
 Use the diff range, the base, or the worktree folder that the prompt gives. Run git with `-C <worktree>` when the prompt
 gives a worktree. Use `git diff` and `git diff --staged` only when the prompt gives none of these.
+Also run `git status --porcelain -uall`. Read each `??` file of the task in full.
 
 Read the diff in this order: one `git diff --stat` call and one `git diff --name-only` call, then one `git diff -U3` call
 for all changed files when the `--stat` total is under 400 lines (otherwise one call for each file). Never read a diff in

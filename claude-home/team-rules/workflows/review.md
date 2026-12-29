@@ -43,8 +43,11 @@ Review the work in the local repository.
      the default branch. Get the default branch from
      `git symbolic-ref --short refs/remotes/origin/HEAD`. Use `git merge-base HEAD <default>` as the
      base.
-   - If the diff is empty, stop and say so. Do not review the whole repository.
-2. Print the base, the number of changed files, and the number of changed lines in one line.
+   - Also run `git status --porcelain -uall`. Read each `??` file of the task in full.
+   - If the diff is empty and the task has no `??` file, stop and say so. Do not review the whole
+     repository.
+2. Print the base, the number of changed files, and the number of changed lines in one line. Count
+   the `??` files of the task too.
 3. Run in parallel, in one message:
    - `reviewer` — in `HUNT` mode, with each `Focus:` line that a guard adds. See "The guards" in
      `orchestrate.md`.

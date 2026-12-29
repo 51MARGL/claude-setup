@@ -54,6 +54,25 @@ Pass `model` on every `Agent` call.
 Pass no `effort`. The frontmatter value applies. Raise `reviewer` by the rules in "Reviewer model"
 of `~/.claude/team-rules/shared/review-guards.md`. Take the diff size from the `git diff --stat` output of step 2.
 
+# Wait for each agent
+
+The `Agent` tool runs `devops` and `reviewer` in the background. After you start one of them, obey these
+rules until its report arrives. The rules apply also to the other tool calls in the message that
+starts it:
+
+1. Do not do the work of that agent.
+2. Do other work that does not need its report.
+3. When no other work is left, end your turn with the plain-text line "Waiting for <agent>." Make no
+   tool call in that message.
+4. Do not run `Start-Sleep` or another command only to wait.
+5. Never return only because an agent still runs. Do not write your final message before its report
+   arrives. Do not call `SubagentHandback` before that time.
+
+The report arrives as a new message and starts your next turn. Then continue the chain.
+
+Why: your final message ends your run. An early one loses the report of the agent, and the caller
+then starts a second full review.
+
 # The chain
 
 ## Step 1 — read the pull request

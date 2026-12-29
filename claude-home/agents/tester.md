@@ -110,7 +110,8 @@ a scope below that allows it.
   re-test, run also the failed tests. Never run the full suite.
 - `reproduce`: run only the new test. It must fail for the reason in the bug report.
 - `baseline`: run the covering tests, plus the full suite only when the prompt says that criterion
-  (b) fired. Edit no file. Record the counts (passed, failed, skipped).
+  (b) fired. Edit no file. Record the counts (passed, failed, skipped) and the name of each failed
+  test.
 - `final`: run the scope that the prompt names: the full suite (criterion (b), or a full-suite baseline from `refactor` step 3) or the relevant tests.
   For the full suite, run the full suite of each test project that the diff touches. Also run the
   full suite of each test project that tests a project that the diff touches. Run each once. Edit

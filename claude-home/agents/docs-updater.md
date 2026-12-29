@@ -29,6 +29,8 @@ git diff --stat
 
 Read the diff of a file (`git diff -- <file>`) only when a document can name that file.
 
+Also run `git status --porcelain -uall`. Read each `??` file of the task in full.
+
 If the prompt names a branch or a commit range, use that range instead. If the prompt hands you a
 summary from another agent, still read the diff — a summary omits the detail that makes a document
 wrong.
