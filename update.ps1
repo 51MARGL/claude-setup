@@ -48,6 +48,7 @@ $sensitivePaths = @(
     'claude-home/hooks/notify.ps1',
     'claude-home/hooks/codegraph-init.ps1',
     'claude-home/hooks/tool-guard.ps1',
+    'claude-home/hooks/line-endings.ps1',
     'claude-home/statusline.ps1',
     'claude-home/skills/strategic-compact/suggest-compact.ps1',
     'claude-home/commands/orchestrate.md',

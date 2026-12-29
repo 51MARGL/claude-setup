@@ -134,8 +134,8 @@ commits. It also names a file when a new commit changes it. The message can name
 
 1. The files that run code: `install.ps1`, `update.ps1`, `claude-home/hooks/main-session-rules.ps1`,
    `claude-home/hooks/notify.ps1`, `claude-home/hooks/codegraph-init.ps1`,
-   `claude-home/hooks/tool-guard.ps1`, `claude-home/hooks/subagent-rules.ps1`,
-   `claude-home/statusline.ps1`, and `claude-home/skills/strategic-compact/suggest-compact.ps1`.
+   `claude-home/hooks/tool-guard.ps1`, `claude-home/hooks/line-endings.ps1`,
+   `claude-home/hooks/subagent-rules.ps1`, `claude-home/statusline.ps1`, and `claude-home/skills/strategic-compact/suggest-compact.ps1`.
 2. The files that set permissions, hooks, tools, or the model: `claude-home/settings.json`,
    `mcp/servers.json`, and the 15 agent files `claude-home/agents/<name>.md`.
 3. The rules that the main session loads or follows: `claude-home/CLAUDE-TEAM.md`,
@@ -334,7 +334,11 @@ team reviews it there, and each member gets it on the next automatic update.
 
 1. It copies `claude-home\` into `%USERPROFILE%\.claude`.
 2. It merges `settings.json` with your current file. Your own keys, such as `model`, stay. Your own
-   hooks and permission rules stay, and the team entries are added once.
+   hooks and `allow` rules stay, and the team entries are added once. The installer replaces your
+   `permissions.ask` and `permissions.deny` lists with the team lists. An `ask` or `deny` entry that
+   you added to `%USERPROFILE%\.claude\settings.json` is removed at each install and each automatic
+   update. The installer makes no backup and prints no message about it. For a lasting team entry,
+   change `claude-home\settings.json` through a pull request.
 3. It merges the `env` block key by key. It adds only the keys that you do not have, and it keeps
    the values that you set.
 4. It writes your own profile path into the statusline path and into the hook paths that use
@@ -408,10 +412,11 @@ team reviews it there, and each member gets it on the next automatic update.
 | `claude-home\hooks\subagent-rules.ps1` | The `SubagentStart` hook that prints `team-rules\shared\code-search.md` as context in a subagent, also in `Explore`. It skips 6 agent types. [`CLAUDE.md`](CLAUDE.md) describes it. |
 | `claude-home\hooks\notify.ps1` | The hook that shows a Windows toast when Claude needs you. See the next section. |
 | `claude-home\hooks\codegraph-init.ps1` | The `SessionStart` hook that creates the CodeGraph index of a git repo that has none. See [`docs\codegraph-hooks.md`](docs/codegraph-hooks.md). |
-| `claude-home\hooks\tool-guard.ps1` | The `PreToolUse` hook with 4 guards that back up text rules. See [`docs\tool-guard.md`](docs/tool-guard.md). |
+| `claude-home\hooks\tool-guard.ps1` | The `PreToolUse` hook with 5 guards. 4 guards back up text rules and deny. The `delete` guard asks before a delete outside the project, the scratchpad, and `%TEMP%`, and for a path that it cannot resolve. A delete inside them gets no prompt from the team setup, and git cannot restore an untracked file. See [`docs\tool-guard.md`](docs/tool-guard.md). |
+| `claude-home\hooks\line-endings.ps1` | The `PostToolUse` hook that converts the line endings of a file after each `Write` call, by `.editorconfig` and then by the git settings. See [`docs\line-endings.md`](docs/line-endings.md). |
 | `claude-home\statusline.ps1` | The statusline script. It shows the context as `ctx N%` (the percent of the full context window), the use of the 5-hour and 7-day limits as `5h ~N%` and `7d ~N%`, and, at the end of the line, the session tokens as `session <N> tok`. Next to the 5-hour percent, it shows the time until the 5-hour window resets, such as `5h ~37% 2h10m`, or `45m` below 1 hour. It shows no time when Claude Code sends no reset time, or when the reset time is past. The colour of the `ctx` part follows the percent of the auto-compact window. The session tokens are of the main session only, and most of them are cache reads. It also writes the context size of the session for the strategic-compact hooks. |
-| `docs\` | Repo-only notes for the installer, the CodeGraph hook, and the tool guard. The installer does not copy this folder. The repo `CLAUDE.md` points to each file. |
-| `tests\` | `Test-Guards.ps1`, the tests of the guard hook, three session and subagent hooks, the settings, and the upgrade of `install.ps1`. The installer does not copy this folder. The repo `CLAUDE.md` gives the command. |
+| `docs\` | Repo-only notes for the installer, the CodeGraph hook, the tool guard, and the line-ending hook. The installer does not copy this folder. The repo `CLAUDE.md` points to each file. |
+| `tests\` | `Test-Guards.ps1`, the tests of the guard hook, the line-ending hook, three session and subagent hooks, the settings, and the upgrade of `install.ps1`. The installer does not copy this folder. The repo `CLAUDE.md` gives the command. |
 | `mcp\servers.json` | User-scope MCP servers: `microsoft-learn` (http), `playwright` (stdio, `cmd /c npx -y @playwright/mcp@latest --headless --isolated --browser msedge --output-dir %TEMP%\playwright-mcp`), `context7` (http, no key), and `codegraph` (stdio, `cmd /c codegraph serve --mcp`, `alwaysLoad`). See "MCP servers". |
 
 ## MCP servers

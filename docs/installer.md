@@ -1,9 +1,11 @@
 # The installer: settings.json merge, MCP servers, and CodeGraph install
 
-- **`claude-home\settings.json`**: merged, not copied. The merge is additive:
-  - `permissions.allow`, `permissions.deny`, and `permissions.ask`: team entries are added. A team
-    entry that you delete from this file stays on every machine that has it. No retire list exists
-    for permission entries, so an allow entry is a permanent grant on each machine. The allow entries
+- **`claude-home\settings.json`**: merged, not copied:
+  - `permissions.allow`: team entries are added. A team entry that you delete from this file stays on
+    every machine that has it, so an allow entry is a permanent grant on each machine.
+    `permissions.ask` and `permissions.deny`: at each run, the installer replaces the list of the user
+    with the team list. So a deleted team entry leaves each install, and an entry that the user added
+    is removed. The installer makes no backup and prints no message about it. The allow entries
     let the main session read `~/.claude/commands/orchestrate.md`, `~/.claude/team-rules/**`, and
     `STE.md` with no prompt. The allow entry `mcp__codegraph__codegraph_explore` lets the
     main session and each agent call CodeGraph with no prompt. The allow entry `mcp__playwright__browser_type`

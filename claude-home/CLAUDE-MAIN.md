@@ -163,6 +163,8 @@ Mark a finding that you did not check as "not checked".
 Why: an agent report can hold a false finding, and a false finding that you forward costs a wrong
 fix.
 
+Before you state a cause or how a script works, check it. Else write "not checked".
+
 ### Ask with a dialog
 
 Before each `AskUserQuestion` call, read `~/.claude/team-rules/shared/dialog.md` and follow it. If

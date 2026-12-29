@@ -9,28 +9,26 @@ A file in the scratchpad directory needs no line-ending step and no self-check.
 - Edit an existing file only with the Edit tool. Create a file with the Write tool. Never write a
   node, python, sed, or PowerShell script that edits a file. Never write into a repository file with
   `Set-Content`, `Add-Content`, `Out-File`, `[System.IO.File]::WriteAllText`, `tee`, or a shell
-  redirection (`>`, `>>`). The one exception is the conversion of a new file in "Line endings". A
+  redirection (`>`, `>>`). A
   generator or a build tool of the repository can write its own output.
 - Never use `sed -i`. Why: `sed -i` in Git Bash on Windows changes CRLF to LF.
 - Delete a tracked file with `git rm`. Use `Remove-Item` only for an untracked file, alone in its own
-  call, as the last step. Why: the `Remove-Item` prompt stopped an agent for 128 min, and both caches
-  expired.
+  call, as the last step. Why: git cannot restore an untracked file, and in some permission modes a
+  prompt still stops the agent.
+- In a delete command that you run, name the exact literal path. Never use a variable or a wildcard.
+  Why: the `delete` guard asks the user when it cannot resolve a path, and that prompt stops the agent.
 - In a PowerShell script or snippet, never give a function the name of a built-in alias (`rd`, `rm`,
   `del`, `cat`, `ls`, `gc`, `sc`, `cp`, `mv`, `ni`). Why: an alias wins over a function, and a helper
   named `Rd` deleted 16 files.
 
 ## Line endings
 
+- Never convert the line endings of a file yourself.
 - The Edit tool keeps the line endings of an existing file.
-- Before you write a new file with the Write tool, read `.gitattributes` once. When it sets `eol` or
-  `text=auto` for the file type, do nothing. Git sets the line endings.
-- Otherwise, give the new file the line endings of the other files of the same type in its folder.
-  Check `end_of_line` in `.editorconfig` too. Right after the Write call, convert the new file once.
-  Use a `pwsh` command that reads and writes the whole file. Never use `sed -i`.
-- Never convert a `.sh` file to CRLF. Never convert a `.cmd` or `.bat` file to LF.
-
-Why: the Write tool writes LF. In a repo with `core.autocrlf=false` and no `.gitattributes`, the diff
-then has mixed line endings.
+- The Write tool always writes LF. The hook `line-endings.ps1` then converts the file, when
+  `.editorconfig` or the git settings give another value.
+- When a file still has the wrong line endings, name the file in your report. Do not repair it with a
+  script.
 
 ## Shared working rules
 

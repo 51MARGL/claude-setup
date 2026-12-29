@@ -128,8 +128,6 @@
       "mcp__playwright__browser_install"
     ],
     "ask": [
-      "Bash(rm *)",
-      "Bash(rmdir *)",
       "Bash(git clean *)",
       "Bash(git rebase *)",
       "Bash(git checkout -- *)",
@@ -162,13 +160,6 @@
       "Bash(az acr credential *)",
       "Bash(az storage account keys list *)",
       "Bash(npm publish *)",
-      "PowerShell(Remove-Item *)",
-      "PowerShell(rm *)",
-      "PowerShell(ri *)",
-      "PowerShell(del *)",
-      "PowerShell(erase *)",
-      "PowerShell(rd *)",
-      "PowerShell(rmdir *)",
       "PowerShell(Remove-ItemProperty *)",
       "PowerShell(Clear-Content *)",
       "PowerShell(Stop-Service *)",
@@ -293,6 +284,17 @@
             ],
             "timeout": 660,
             "async": true
+          }
+        ]
+      },
+      {
+        "matcher": "Write",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "pwsh",
+            "args": ["-NoProfile", "-NonInteractive", "-File", "{{CLAUDE_HOME}}/hooks/line-endings.ps1"],
+            "timeout": 30
           }
         ]
       }
